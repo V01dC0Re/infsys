@@ -27,7 +27,7 @@
     linkcolor=black,
     urlcolor=blue,
     citecolor=black,
-    pdftitle={Архитектура ПО: Web-органайзер репетитора},
+    pdftitle={Архитектура информационной системы: Web-органайзер репетитора},
     pdfauthor={Лесников В. А., Чупров И. А.}
 }
 \pagestyle{fancy}
@@ -64,9 +64,9 @@
     образовательное учреждение высшего образования \\
     \textbf{<<Национальный исследовательский университет ИТМО>>}
     \vfill
-    АРХИТЕКТУРА ПРОГРАММНОГО ОБЕСПЕЧЕНИЯ \\
+    АРХИТЕКТУРА ИНФОРМАЦИОННОЙ СИСТЕМЫ \\
     \vspace{0.5\baselineskip}
-    \textbf{<<Web-органайзер и оркестратор учебного
+    \textbf{b-органайзер и оркестратор учебного<<We
         процесса репетитора>>} \\
     \vspace{0.5\baselineskip}
     (Software Architecture Document)
@@ -86,10 +86,9 @@
 \section{Назначение документа и исходные ограничения}
 
 Документ определяет предлагаемую архитектуру веб-системы организации учебного
-процесса репетитора на основе спецификации требований SRS версии 1.0.
+процесса репетитора на основе спецификации требований SRS.
 Описываются состав компонентов, распределение ответственности, модель данных,
 взаимодействие при выполнении основных сценариев и способ развертывания.
-Решения являются проектными и подлежат проверке при реализации.
 
 Основные функции системы: ведение регулярного и разового расписания,
 управление индивидуальными учебными планами, каскадное переназначение тем,
@@ -152,8 +151,8 @@ React Router, FullCalendar & Маршрутизация и календарно�
 правила назначения уроков выполняются на backend. \\
 Excalidraw & Встраиваемая доска; адаптер хранит сериализованную сцену и
 связанные изображения через API приложения. \\
-Maven, JUnit, Testcontainers & Сборка backend и интеграционные проверки с
-PostgreSQL на среде разработки или CI, где доступен Docker. \\
+Maven & Сборка серверного приложения и управление зависимостями. \\
+JUnit & Автоматические тесты бизнес-логики. \\
 \bottomrule
 \end{tabularx}
 
@@ -161,23 +160,31 @@ PostgreSQL на среде разработки или CI, где доступе
 
 \begin{figure}[htbp]
 \centering
-\resizebox{\textwidth}{!}{%
-\begin{tikzpicture}[node distance=1.05cm]
-    \node[block] (ui) {Браузер пользователя\\React SPA};
-    \node[block,below=of ui,text width=6cm] (api)
-        {Spring Boot: REST API и Spring Security};
-    \node[block,below=of api,text width=8cm] (services)
-        {Предметные сервисы\\Расписание, учебные планы, подготовка, материалы, доска};
-    \node[block,below left=1.1cm and 0.25cm of services] (db)
-        {PostgreSQL\\Сущности, связи, функции};
-    \node[block,below right=1.1cm and 0.25cm of services] (files)
+\begin{tikzpicture}
+    \node[block,text width=4.6cm] (ui) at (0,0)
+        {Браузер пользователя\\React SPA};
+    \draw[rounded corners=2pt] (-4.9,-2.1) rectangle (4.9,-7.1);
+    \node[font=\small\bfseries] at (0,-2.55)
+        {Серверное приложение Spring Boot};
+    \node[block,text width=6.8cm,minimum height=1.2cm] (api) at (0,-3.8)
+        {REST-контроллеры и проверка доступа\\Spring Security};
+    \node[block,text width=7.8cm,minimum height=1.4cm] (services) at (0,-5.9)
+        {Бизнес-логика\\Расписание, учебные планы, подготовка,\\материалы, доска};
+    \node[block,text width=4.6cm,minimum height=1.3cm] (db) at (-3.6,-9.1)
+        {PostgreSQL\\Данные, связи, функции};
+    \node[block,text width=4.6cm,minimum height=1.3cm] (files) at (3.6,-9.1)
         {Файловое хранилище\\Материалы и изображения};
-    \draw[flow] (ui) -- node[right,font=\small]{HTTP(S), JSON / multipart} (api);
-    \draw[flow] (api) -- (services);
-    \draw[flow] (services) -- node[left,font=\small]{JPA / JDBC} (db);
-    \draw[flow] (services) -- node[right,font=\small]{файловый API} (files);
+    \node[font=\small,anchor=west] at (0.2,-1.25) {HTTPS, JSON / multipart};
+    \draw[flow] (ui.south) -- (0,-1.65) -- (-4.35,-1.65)
+        -- (-4.35,-3.8) -- (api.west);
+    \draw[flow] (api.south) -- (services.north);
+    \draw[flow] ([xshift=-2.5cm]services.south) -- (-2.5,-7.7)
+        -- (-3.6,-7.7) -- (db.north);
+    \draw[flow] ([xshift=2.5cm]services.south) -- (2.5,-7.7)
+        -- (3.6,-7.7) -- (files.north);
+    \node[font=\small,anchor=east] at (-3.85,-8.05) {JPA / JDBC};
+    \node[font=\small,anchor=west] at (3.85,-8.05) {Файловый API};
 \end{tikzpicture}
-}
 \caption{Основные компоненты и каналы взаимодействия}
 \end{figure}
 
@@ -697,7 +704,7 @@ FR-5.1--FR-5.2 & Ссылки ученика и версионированная
 \end{longtable}
 
 Бизнес-правила проверяются модульными тестами, PL/pgSQL и конкурентные
-сценарии --- интеграционными тестами с настоящим PostgreSQL.
+сценарии --- интеграционными тестами на отдельной тестовой БД PostgreSQL.
 Браузерные проверки охватывают вход, создание и отмену урока,
 загрузку материала и сохранение доски. Проверка сборки и запуска JAR
 на целевой среде выполняется отдельно от локальных тестов.
