@@ -1,0 +1,15 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: infsys-postgres
+    environment:
+      POSTGRES_DB: infsys
+      POSTGRES_USER: infsys
+      POSTGRES_PASSWORD: infsys
+    ports:
+      - "5433:5432"
+    volumes:
+      - infsys_pgdata:/var/lib/postgresql/data
+
+volumes:
+  infsys_pgdata:
