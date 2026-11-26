@@ -1,9 +1,17 @@
 \documentclass[12pt,a4paper]{article}
 
 % Кодировки и русский язык
-\usepackage{cmap}
-\usepackage[T2A]{fontenc}
-\usepackage[utf8]{inputenc}
+\usepackage{iftex}
+\ifPDFTeX
+    \usepackage{cmap}
+    \usepackage[T2A]{fontenc}
+    \usepackage[utf8]{inputenc}
+\else
+    \usepackage[no-math]{fontspec}
+    \setmainfont{Times New Roman}
+    \setsansfont{Arial}
+    \setmonofont{Consolas}
+\fi
 \usepackage[russian]{babel}
 
 % Стандартный шрифт Computer Modern (с кириллицей через CM-Super)
@@ -28,11 +36,11 @@
     pdfauthor={ITMO}
 }
 
-\microtypesetup{
-    protrusion=true,
-    expansion=true,
-    nopatch=footnote
-}
+\ifPDFTeX
+    \microtypesetup{protrusion=true, expansion=true, nopatch=footnote}
+\else
+    \microtypesetup{protrusion=true, expansion=false, nopatch=footnote}
+\fi
 
 \titleformat{\section}{\large\bfseries}{\thesection.}{0.5em}{}
 \titleformat{\subsection}{\normalsize\bfseries}{\thesubsection.}{0.5em}{}
