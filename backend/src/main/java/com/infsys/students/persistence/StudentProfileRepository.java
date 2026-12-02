@@ -1,0 +1,11 @@
+package com.infsys.students.persistence;
+
+import org.springframework.data.jpa.repository.JpaRepository;
+
+import java.util.List;
+import java.util.Optional;
+
+public interface StudentProfileRepository extends JpaRepository<StudentProfile, Long> {
+    Optional<StudentProfile> findByIdAndTutorId(long id, long tutorId);
+    List<StudentProfile> findByTutorIdOrderByFirstNameAscIdAsc(long tutorId);
+}
