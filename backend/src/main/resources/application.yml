@@ -23,3 +23,9 @@ spring:
 
 server:
   port: 8080
+
+app:
+  demo-tutor-email: ${DEMO_TUTOR_EMAIL:demo@example.test}
+  time-zone: ${APP_TIME_ZONE:Europe/Moscow}
+  work-day-start: ${APP_WORK_DAY_START:08:00}
+  work-day-end: ${APP_WORK_DAY_END:23:00}
