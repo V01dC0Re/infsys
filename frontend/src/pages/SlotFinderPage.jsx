@@ -13,6 +13,7 @@ function rangeTooWide(from, to) {
 export default function SlotFinderPage() {
   const [duration, setDuration] = useState(60)
   const [range, setRange] = useState(null)
+  const [title, setTitle] = useState('')
   const [slots, setSlots] = useState([])
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
@@ -51,58 +52,146 @@ export default function SlotFinderPage() {
     id: slot.startAt,
     start: slot.startAt,
     end: slot.endAt,
-    title: `Свободно · ${slot.minutes} мин`,
-    backgroundColor: '#e8f3ea',
-    borderColor: '#4a7c59',
-    textColor: '#1f1f1f',
-    extendedProps: { free: true },
+    title: `${slot.minutes} мин свободно`,
+    classNames: ['free-slot'],
+    extendedProps: { minutes: slot.minutes },
   }))
 
+  const go = (direction) => {
+    const api = calendarRef.current?.getApi()
+    if (!api) return
+    if (direction === 'prev') api.prev()
+    else if (direction === 'next') api.next()
+    else if (direction === 'today') api.today()
+    else api.gotoDate(direction)
+  }
+
+  const totalFree = slots.reduce((sum, slot) => sum + slot.minutes, 0)
+
   return (
-    <main className="page">
-      <h1>Подбор свободных окон</h1>
-      <p className="hint">
-        Зелёным показаны свободные интервалы с учётом занятых уроков и буфера между ними. Рабочий день:
-        08:00–23:00.
-      </p>
+    <div className="app">
+      <header className="topbar">
+        <div className="brand">
+          <span className="brand-mark" aria-hidden="true" />
+          <div>
+            <strong>Органайзер репетитора</strong>
+            <span className="brand-sub">Подбор свободных окон</span>
+          </div>
+        </div>
+        <div className="topbar-meta">
+          <span className="pill">Рабочий день 08:00–23:00</span>
+          <span className="pill pill-accent">Буфер 5 мин</span>
+        </div>
+      </header>
 
-      <div className="filters">
-        <label>
-          Длительность, мин
-          <input
-            type="number"
-            min="15"
-            step="15"
-            value={duration}
-            onChange={(event) => setDuration(Number(event.target.value))}
-            required
-          />
-        </label>
-        <span className="status">{loading ? 'Ищу окна…' : `Найдено интервалов: ${slots.length}`}</span>
-      </div>
+      <main className="layout">
+        <aside className="panel">
+          <section className="card">
+            <h2>Параметры</h2>
+            <p className="card-hint">Длительность занятия влияет на минимальный размер окна.</p>
+            <div className="chips" role="group" aria-label="Длительность занятия">
+              {[30, 45, 60, 90].map((minutes) => (
+                <button
+                  key={minutes}
+                  type="button"
+                  className={minutes === duration ? 'chip chip-active' : 'chip'}
+                  onClick={() => setDuration(minutes)}
+                >
+                  {minutes} мин
+                </button>
+              ))}
+            </div>
+            <label className="field">
+              <span>Своё значение, мин</span>
+              <input
+                type="number"
+                min="15"
+                step="5"
+                value={duration}
+                onChange={(event) => setDuration(Math.max(5, Number(event.target.value) || 5))}
+              />
+            </label>
+          </section>
 
-      {error && <p className="error">{error}</p>}
+          <section className="card">
+            <h2>Легенда</h2>
+            <ul className="legend">
+              <li>
+                <span className="swatch swatch-free" aria-hidden="true" />
+                Свободное окно
+              </li>
+              <li>
+                <span className="swatch swatch-busy" aria-hidden="true" />
+                Занято уроком
+              </li>
+              <li>
+                <span className="swatch swatch-buffer" aria-hidden="true" />
+                Буфер вокруг урока
+              </li>
+            </ul>
+          </section>
 
-      <div className="calendar">
-        <FullCalendar
-          ref={calendarRef}
-          plugins={[timeGridPlugin]}
-          initialView="timeGridWeek"
-          locale={ruLocale}
-          headerToolbar={{ left: 'prev,next today', center: 'title', right: '' }}
-          allDaySlot={false}
-          slotMinTime="08:00:00"
-          slotMaxTime="23:00:00"
-          slotDuration="00:30:00"
-          height="auto"
-          nowIndicator
-          events={events}
-          datesSet={(info) => setRange({ from: info.start, to: info.end })}
-          eventClick={(info) => {
-            window.alert(`Свободно: ${info.event.start.toLocaleString('ru-RU')} — ${info.event.end.toLocaleTimeString('ru-RU')}`)
-          }}
-        />
-      </div>
-    </main>
+          <section className="card card-stats">
+            <div className="stat">
+              <span className="stat-value">{slots.length}</span>
+              <span className="stat-label">окон на неделе</span>
+            </div>
+            <div className="stat">
+              <span className="stat-value">{Math.round(totalFree / 60)}</span>
+              <span className="stat-label">часов свободно</span>
+            </div>
+          </section>
+        </aside>
+
+        <section className="workspace">
+          <div className="toolbar">
+            <div className="nav">
+              <button type="button" className="icon-button" onClick={() => go('prev')} aria-label="Предыдущая неделя">
+                ‹
+              </button>
+              <button type="button" className="ghost-button" onClick={() => go('today')}>
+                Сегодня
+              </button>
+              <button type="button" className="icon-button" onClick={() => go('next')} aria-label="Следующая неделя">
+                ›
+              </button>
+            </div>
+            <h2 className="toolbar-title">{title}</h2>
+            <span className={loading ? 'status status-live' : 'status'}>
+              {loading ? 'Обновляю…' : 'Актуально'}
+            </span>
+          </div>
+
+          {error && <p className="alert">{error}</p>}
+
+          <div className="calendar-shell">
+            <FullCalendar
+              ref={calendarRef}
+              plugins={[timeGridPlugin]}
+              initialView="timeGridWeek"
+              locale={ruLocale}
+              headerToolbar={false}
+              allDaySlot={false}
+              slotMinTime="08:00:00"
+              slotMaxTime="23:00:00"
+              slotDuration="00:30:00"
+              slotLabelFormat={{ hour: '2-digit', minute: '2-digit', hour12: false }}
+              dayHeaderFormat={{ weekday: 'short', day: '2-digit', month: '2-digit' }}
+              height="auto"
+              nowIndicator
+              eventDisplay="block"
+              events={events}
+              datesSet={(info) => {
+                setRange({ from: info.start, to: info.end })
+                setTitle(info.view.title)
+              }}
+              eventDidMount={(info) => {
+                info.el.title = `Свободно ${info.event.extendedProps.minutes} мин`
+              }}
+            />
+          </div>
+        </section>
+      </main>
+    </div>
   )
 }
