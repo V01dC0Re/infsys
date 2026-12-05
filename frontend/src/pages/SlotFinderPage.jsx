@@ -16,6 +16,8 @@ export default function SlotFinderPage() {
   const [title, setTitle] = useState('')
   const [slots, setSlots] = useState([])
   const [busy, setBusy] = useState([])
+  const [bufferMinutes, setBufferMinutes] = useState(null)
+  const [workDay, setWorkDay] = useState(null)
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
   const calendarRef = useRef(null)
@@ -40,6 +42,8 @@ export default function SlotFinderPage() {
         if (current === requestId.current) {
           setSlots(result.slots)
           setBusy(result.busy ?? [])
+          setBufferMinutes(result.bufferMinutes ?? null)
+          setWorkDay(result.workStart ? { start: result.workStart, end: result.workEnd } : null)
         }
       })
       .catch((requestError) => {
@@ -95,8 +99,12 @@ export default function SlotFinderPage() {
           </div>
         </div>
         <div className="topbar-meta">
-          <span className="pill">Рабочий день 08:00–23:00</span>
-          <span className="pill pill-accent">Буфер 5 мин</span>
+          <span className="pill">
+            Рабочий день {workDay ? `${workDay.start.slice(0, 5)}–${workDay.end.slice(0, 5)}` : '—'}
+          </span>
+          <span className="pill pill-accent">
+            Буфер {bufferMinutes === null ? '—' : `${bufferMinutes} мин`}
+          </span>
         </div>
       </header>
 
@@ -142,7 +150,7 @@ export default function SlotFinderPage() {
               </li>
               <li>
                 <span className="swatch swatch-buffer" aria-hidden="true" />
-                Буфер вокруг урока
+                Буфер вокруг урока{bufferMinutes === null ? '' : ` (${bufferMinutes} мин)`}
               </li>
             </ul>
           </section>

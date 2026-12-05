@@ -36,6 +36,7 @@ public class SlotController {
         var result = service.find(tutorId, from.toInstant(), to.toInstant(),
                 Duration.ofMinutes(durationMinutes));
         return new SlotsResponse(tutorId, service.zone().getId(), durationMinutes, result.bufferMinutes(),
+                result.workStart().toString(), result.workEnd().toString(),
                 result.free().stream().map(slot -> new SlotDto(slot.startAt(), slot.endAt(), slot.minutes())).toList(),
                 result.busy().stream()
                         .map(slot -> new BusyDto(slot.startAt(), slot.endAt(), slot.studentName()))
@@ -43,7 +44,7 @@ public class SlotController {
     }
 
     public record SlotsResponse(long tutorId, String timeZone, int durationMinutes, int bufferMinutes,
-                                List<SlotDto> slots, List<BusyDto> busy) {
+                                String workStart, String workEnd, List<SlotDto> slots, List<BusyDto> busy) {
     }
 
     public record SlotDto(Instant startAt, Instant endAt, long minutes) {

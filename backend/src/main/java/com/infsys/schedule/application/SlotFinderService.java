@@ -67,7 +67,7 @@ public class SlotFinderService {
         }
 
         var free = finder.find(from, to, length, tutor.getBufferMinutes(), zone, workStart, workEnd, busy);
-        return new SlotSearchResult(free, occupied, tutor.getBufferMinutes());
+        return new SlotSearchResult(free, occupied, tutor.getBufferMinutes(), workStart, workEnd);
     }
 
     private Map<Long, String> studentNames(List<Lesson> lessons) {
@@ -76,7 +76,8 @@ public class SlotFinderService {
                 .collect(Collectors.toMap(profile -> profile.getId(), profile -> profile.getFirstName(), (a, b) -> a));
     }
 
-    public record SlotSearchResult(List<FreeSlot> free, List<BusySlot> busy, int bufferMinutes) {
+    public record SlotSearchResult(List<FreeSlot> free, List<BusySlot> busy, int bufferMinutes,
+                                   LocalTime workStart, LocalTime workEnd) {
     }
 
     public record BusySlot(Instant startAt, Instant endAt, String studentName) {

@@ -45,7 +45,7 @@ public class SlotFinder {
         }
         padded.sort(Comparator.comparing(FreeSlot::startAt));
 
-        var now = Instant.now();
+        var now = roundUpToFiveMinutes(Instant.now());
         var result = new ArrayList<FreeSlot>();
 
         var firstDay = from.atZone(zone).toLocalDate();
@@ -111,5 +111,15 @@ public class SlotFinder {
 
     private Instant min(Instant left, Instant right) {
         return left.isBefore(right) ? left : right;
+    }
+
+    /**
+     * Округляет момент вверх до пяти минут, чтобы «сейчас» не давало окна вида 11:14.
+     */
+    private Instant roundUpToFiveMinutes(Instant instant) {
+        long fiveMinutes = 300;
+        long seconds = instant.getEpochSecond();
+        long remainder = seconds % fiveMinutes;
+        return remainder == 0 ? instant : Instant.ofEpochSecond(seconds + (fiveMinutes - remainder));
     }
 }
