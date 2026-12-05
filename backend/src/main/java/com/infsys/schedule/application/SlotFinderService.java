@@ -1,9 +1,7 @@
 package com.infsys.schedule.application;
 
-import com.infsys.identity.persistence.UserAccount;
 import com.infsys.identity.persistence.UserAccountRepository;
 import com.infsys.schedule.domain.LessonStatus;
-import com.infsys.schedule.persistence.Lesson;
 import com.infsys.schedule.persistence.LessonRepository;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
@@ -42,11 +40,11 @@ public class SlotFinderService {
         if (Duration.between(from, to).toDays() > 31) {
             throw new IllegalArgumentException("Диапазон поиска не может превышать 31 день");
         }
-        UserAccount tutor = accounts.findById(tutorId)
+        var tutor = accounts.findById(tutorId)
                 .orElseThrow(() -> new IllegalArgumentException("Преподаватель не найден"));
 
-        List<FreeSlot> busy = new ArrayList<>();
-        for (Lesson lesson : lessons.findCalendarLessons(tutorId, from, to)) {
+        var busy = new ArrayList<FreeSlot>();
+        for (var lesson : lessons.findCalendarLessons(tutorId, from, to)) {
             if (lesson.getStatus() == LessonStatus.SCHEDULED || lesson.getStatus() == LessonStatus.RESCHEDULED) {
                 busy.add(new FreeSlot(lesson.getStartAt(), lesson.getEndAt()));
             }

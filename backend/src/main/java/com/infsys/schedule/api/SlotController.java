@@ -1,7 +1,6 @@
 package com.infsys.schedule.api;
 
 import com.infsys.identity.application.TutorContext;
-import com.infsys.schedule.application.FreeSlot;
 import com.infsys.schedule.application.SlotFinderService;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -9,7 +8,6 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-import java.time.DateTimeException;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.OffsetDateTime;
@@ -34,8 +32,8 @@ public class SlotController {
         if (durationMinutes <= 0) {
             throw new IllegalArgumentException("Длительность занятия должна быть положительной");
         }
-        long tutorId = tutorContext.tutorId();
-        List<FreeSlot> slots = service.find(tutorId, from.toInstant(), to.toInstant(),
+        var tutorId = tutorContext.tutorId();
+        var slots = service.find(tutorId, from.toInstant(), to.toInstant(),
                 Duration.ofMinutes(durationMinutes));
         return new SlotsResponse(tutorId, service.zone().getId(), durationMinutes,
                 slots.stream().map(slot -> new SlotDto(slot.startAt(), slot.endAt(), slot.minutes())).toList());

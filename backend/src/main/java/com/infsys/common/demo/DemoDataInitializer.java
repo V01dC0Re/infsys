@@ -23,8 +23,6 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Duration;
-import java.time.Instant;
-import java.time.LocalTime;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.util.List;
@@ -73,30 +71,30 @@ public class DemoDataInitializer implements ApplicationRunner {
         if (accounts.count() > 0) {
             return;
         }
-        long tutorId = accounts.save(new UserAccount(demoEmail, "{noop}demo")).getId();
-        long annaId = students.save(new StudentProfile(tutorId, "Анна")).getId();
-        long markId = students.save(new StudentProfile(tutorId, "Марк")).getId();
+        var tutorId = accounts.save(new UserAccount(demoEmail, "{noop}demo")).getId();
+        var annaId = students.save(new StudentProfile(tutorId, "Анна")).getId();
+        var markId = students.save(new StudentProfile(tutorId, "Марк")).getId();
 
-        long templateId = templates.save(new CourseTemplate(tutorId, "Алгебра: базовый курс")).getId();
-        List<TemplateTopic> templateTopics = List.of(
+        var templateId = templates.save(new CourseTemplate(tutorId, "Алгебра: базовый курс")).getId();
+        var templateTopics = List.of(
                 topics.save(new TemplateTopic(templateId, 0, "Линейные уравнения")),
                 topics.save(new TemplateTopic(templateId, 1, "Квадратные уравнения")),
                 topics.save(new TemplateTopic(templateId, 2, "Неравенства")));
 
-        long planId = plans.save(new StudyPlan(annaId, templateId)).getId();
-        List<PlanItem> planItems = templateTopics.stream()
+        var planId = plans.save(new StudyPlan(annaId, templateId)).getId();
+        var planItems = templateTopics.stream()
                 .map(topic -> items.save(new PlanItem(planId, topic.getId(), topic.getPosition(), topic.getTitle())))
                 .toList();
 
-        Instant tomorrow = ZonedDateTime.now(zone).plusDays(1)
+        var tomorrow = ZonedDateTime.now(zone).plusDays(1)
                 .withHour(10).withMinute(0).withSecond(0).withNano(0).toInstant();
-        Lesson first = lessons.save(new Lesson(tutorId, annaId, tomorrow, tomorrow.plus(Duration.ofHours(1))));
-        Lesson second = lessons.save(new Lesson(tutorId, annaId, tomorrow.plus(Duration.ofDays(1)),
+        var first = lessons.save(new Lesson(tutorId, annaId, tomorrow, tomorrow.plus(Duration.ofHours(1))));
+        var second = lessons.save(new Lesson(tutorId, annaId, tomorrow.plus(Duration.ofDays(1)),
                 tomorrow.plus(Duration.ofDays(1)).plus(Duration.ofHours(1))));
         planItems.get(0).assignToLesson(first.getId(), (short) 0);
         planItems.get(1).assignToLesson(second.getId(), (short) 0);
 
-        Instant markStart = tomorrow.plus(Duration.ofHours(2));
+        var markStart = tomorrow.plus(Duration.ofHours(2));
         lessons.save(new Lesson(tutorId, markId, markStart, markStart.plus(Duration.ofHours(1))));
 
         log.info("Демо-данные созданы: преподаватель {}, учеников 2, уроков 3", demoEmail);

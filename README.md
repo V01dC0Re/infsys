@@ -79,3 +79,17 @@ infsys/
    npm install
    npm run dev
    ```
+
+### Быстрый запуск одним скриптом
+
+```bash
+./run.sh            # поднять всё (PostgreSQL, backend, frontend)
+./run.sh status     # что сейчас запущено
+./run.sh logs       # последние строки логов
+./run.sh stop       # остановить backend и frontend
+./run.sh restart    # перезапустить
+```
+
+Скрипт пишет логи в `.run/backend.log` и `.run/frontend.log`, проверяет занятость портов
+5433, 8080 и 5173 и ставит зависимости frontend, если их нет. После запуска приложение
+доступно на <http://localhost:5173/>.

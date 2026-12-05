@@ -15,6 +15,9 @@ backend/target/
 frontend/node_modules/
 frontend/dist/
 
+# Локальные логи run.sh
+.run/
+
 # IDE / OS
 .idea/
 .vscode/

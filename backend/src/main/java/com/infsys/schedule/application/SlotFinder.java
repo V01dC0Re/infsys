@@ -2,7 +2,6 @@ package com.infsys.schedule.application;
 
 import java.time.Duration;
 import java.time.Instant;
-import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.ZoneId;
 import java.util.ArrayList;
@@ -39,23 +38,23 @@ public class SlotFinder {
             throw new IllegalArgumentException("Буфер не может быть отрицательным");
         }
 
-        List<FreeSlot> padded = new ArrayList<>(busy.size());
-        Duration buffer = Duration.ofMinutes(bufferMinutes);
-        for (FreeSlot slot : busy) {
+        var padded = new ArrayList<FreeSlot>(busy.size());
+        var buffer = Duration.ofMinutes(bufferMinutes);
+        for (var slot : busy) {
             padded.add(new FreeSlot(slot.startAt().minus(buffer), slot.endAt().plus(buffer)));
         }
         padded.sort(Comparator.comparing(FreeSlot::startAt));
 
-        Instant now = Instant.now();
-        List<FreeSlot> result = new ArrayList<>();
+        var now = Instant.now();
+        var result = new ArrayList<FreeSlot>();
 
-        LocalDate firstDay = from.atZone(zone).toLocalDate();
-        LocalDate lastDay = to.atZone(zone).toLocalDate();
-        for (LocalDate day = firstDay; !day.isAfter(lastDay); day = day.plusDays(1)) {
-            Instant dayStart = day.atTime(workStart).atZone(zone).toInstant();
-            Instant dayEnd = day.atTime(workEnd).atZone(zone).toInstant();
-            Instant lower = max(dayStart, from);
-            Instant upper = min(dayEnd, to);
+        var firstDay = from.atZone(zone).toLocalDate();
+        var lastDay = to.atZone(zone).toLocalDate();
+        for (var day = firstDay; !day.isAfter(lastDay); day = day.plusDays(1)) {
+            var dayStart = day.atTime(workStart).atZone(zone).toInstant();
+            var dayEnd = day.atTime(workEnd).atZone(zone).toInstant();
+            var lower = max(dayStart, from);
+            var upper = min(dayEnd, to);
             if (!upper.isAfter(lower)) {
                 continue;
             }
@@ -70,8 +69,8 @@ public class SlotFinder {
                          List<FreeSlot> padded,
                          Instant now,
                          List<FreeSlot> result) {
-        for (FreeSlot gap : gaps(lower, upper, padded)) {
-            Instant start = gap.startAt().isAfter(now) ? gap.startAt() : now;
+        for (var gap : gaps(lower, upper, padded)) {
+            var start = gap.startAt().isAfter(now) ? gap.startAt() : now;
             if (!start.plus(length).isAfter(gap.endAt())) {
                 result.add(new FreeSlot(start, gap.endAt()));
             }
@@ -82,16 +81,16 @@ public class SlotFinder {
      * Дополнение занятых интервалов до {@code [lower, upper)}.
      */
     private List<FreeSlot> gaps(Instant lower, Instant upper, List<FreeSlot> paddedBusy) {
-        List<FreeSlot> gaps = new ArrayList<>();
-        Instant cursor = lower;
-        for (FreeSlot busy : paddedBusy) {
+        var gaps = new ArrayList<FreeSlot>();
+        var cursor = lower;
+        for (var busy : paddedBusy) {
             if (!busy.endAt().isAfter(cursor)) {
                 continue;
             }
             if (!busy.startAt().isBefore(upper)) {
                 break;
             }
-            Instant busyStart = max(busy.startAt(), cursor);
+            var busyStart = max(busy.startAt(), cursor);
             if (busyStart.isAfter(cursor)) {
                 gaps.add(new FreeSlot(cursor, busyStart));
             }

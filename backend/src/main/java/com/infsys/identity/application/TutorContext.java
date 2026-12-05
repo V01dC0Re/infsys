@@ -2,7 +2,6 @@ package com.infsys.identity.application;
 
 import com.infsys.identity.persistence.UserAccountRepository;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.stereotype.Component;
@@ -24,8 +23,8 @@ public class TutorContext {
     }
 
     public long tutorId() {
-        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
-        String email = authentication != null && authentication.getPrincipal() instanceof UserDetails user
+        var authentication = SecurityContextHolder.getContext().getAuthentication();
+        var email = authentication != null && authentication.getPrincipal() instanceof UserDetails user
                 ? user.getUsername()
                 : demoEmail;
         return accounts.findByEmail(email)
