@@ -15,6 +15,7 @@ export default function SlotFinderPage() {
   const [range, setRange] = useState(null)
   const [title, setTitle] = useState('')
   const [slots, setSlots] = useState([])
+  const [busy, setBusy] = useState([])
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
   const calendarRef = useRef(null)
@@ -23,6 +24,7 @@ export default function SlotFinderPage() {
   useEffect(() => {
     if (!range || rangeTooWide(range.from, range.to)) {
       setSlots([])
+      setBusy([])
       if (range) setError('Показывать можно не больше 31 дня за раз')
       return
     }
@@ -35,12 +37,16 @@ export default function SlotFinderPage() {
       durationMinutes: duration,
     })
       .then((result) => {
-        if (current === requestId.current) setSlots(result.slots)
+        if (current === requestId.current) {
+          setSlots(result.slots)
+          setBusy(result.busy ?? [])
+        }
       })
       .catch((requestError) => {
         if (current === requestId.current) {
           setError(requestError.message)
           setSlots([])
+          setBusy([])
         }
       })
       .finally(() => {
@@ -48,14 +54,24 @@ export default function SlotFinderPage() {
       })
   }, [range, duration])
 
-  const events = slots.map((slot) => ({
-    id: slot.startAt,
-    start: slot.startAt,
-    end: slot.endAt,
-    title: `${slot.minutes} мин свободно`,
-    classNames: ['free-slot'],
-    extendedProps: { minutes: slot.minutes },
-  }))
+  const events = [
+    ...busy.map((lesson, index) => ({
+      id: `busy-${index}-${lesson.startAt}`,
+      start: lesson.startAt,
+      end: lesson.endAt,
+      title: lesson.studentName,
+      classNames: ['busy-slot'],
+      extendedProps: { kind: 'busy' },
+    })),
+    ...slots.map((slot) => ({
+      id: slot.startAt,
+      start: slot.startAt,
+      end: slot.endAt,
+      title: `${slot.minutes} мин свободно`,
+      classNames: ['free-slot'],
+      extendedProps: { kind: 'free', minutes: slot.minutes },
+    })),
+  ]
 
   const go = (direction) => {
     const api = calendarRef.current?.getApi()

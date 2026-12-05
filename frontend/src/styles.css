@@ -407,6 +407,17 @@ button {
   color: #1f5b3d;
 }
 
+.calendar-shell .fc-event.busy-slot,
+.calendar-shell .fc-event.busy-slot .fc-event-main {
+  color: #8f2f24;
+}
+
+.calendar-shell .fc-event.busy-slot {
+  background: #fbeae7;
+  border-color: #ecc8c1;
+  border-left-color: var(--busy);
+}
+
 .calendar-shell .fc-event-time {
   display: block;
   font-size: 10px;

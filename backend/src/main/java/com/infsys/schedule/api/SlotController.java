@@ -33,15 +33,22 @@ public class SlotController {
             throw new IllegalArgumentException("Длительность занятия должна быть положительной");
         }
         var tutorId = tutorContext.tutorId();
-        var slots = service.find(tutorId, from.toInstant(), to.toInstant(),
+        var result = service.find(tutorId, from.toInstant(), to.toInstant(),
                 Duration.ofMinutes(durationMinutes));
-        return new SlotsResponse(tutorId, service.zone().getId(), durationMinutes,
-                slots.stream().map(slot -> new SlotDto(slot.startAt(), slot.endAt(), slot.minutes())).toList());
+        return new SlotsResponse(tutorId, service.zone().getId(), durationMinutes, result.bufferMinutes(),
+                result.free().stream().map(slot -> new SlotDto(slot.startAt(), slot.endAt(), slot.minutes())).toList(),
+                result.busy().stream()
+                        .map(slot -> new BusyDto(slot.startAt(), slot.endAt(), slot.studentName()))
+                        .toList());
     }
 
-    public record SlotsResponse(long tutorId, String timeZone, int durationMinutes, List<SlotDto> slots) {
+    public record SlotsResponse(long tutorId, String timeZone, int durationMinutes, int bufferMinutes,
+                                List<SlotDto> slots, List<BusyDto> busy) {
     }
 
     public record SlotDto(Instant startAt, Instant endAt, long minutes) {
+    }
+
+    public record BusyDto(Instant startAt, Instant endAt, String studentName) {
     }
 }

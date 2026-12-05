@@ -89,8 +89,9 @@ public class DemoDataInitializer implements ApplicationRunner {
         var tomorrow = ZonedDateTime.now(zone).plusDays(1)
                 .withHour(10).withMinute(0).withSecond(0).withNano(0).toInstant();
         var first = lessons.save(new Lesson(tutorId, annaId, tomorrow, tomorrow.plus(Duration.ofHours(1))));
-        var second = lessons.save(new Lesson(tutorId, annaId, tomorrow.plus(Duration.ofDays(1)),
-                tomorrow.plus(Duration.ofDays(1)).plus(Duration.ofHours(1))));
+        // Второй урок Анны — через день в 15:00, чтобы неделя выглядела разнообразнее.
+        var secondStart = tomorrow.plus(Duration.ofDays(2)).plus(Duration.ofHours(5));
+        var second = lessons.save(new Lesson(tutorId, annaId, secondStart, secondStart.plus(Duration.ofHours(1))));
         planItems.get(0).assignToLesson(first.getId(), (short) 0);
         planItems.get(1).assignToLesson(second.getId(), (short) 0);
 
