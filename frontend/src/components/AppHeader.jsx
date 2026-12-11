@@ -1,6 +1,6 @@
 import { NavLink } from 'react-router-dom'
 
-export default function AppHeader({ subtitle, bufferMinutes }) {
+export default function AppHeader({ subtitle, bufferMinutes, workDay }) {
   return (
     <header className="topbar">
       <div className="topbar-left">
@@ -36,7 +36,9 @@ export default function AppHeader({ subtitle, bufferMinutes }) {
       </div>
 
       <div className="topbar-meta">
-        <span className="pill">Рабочий день 08:00–23:00</span>
+        {workDay?.start && workDay?.end && (
+          <span className="pill">Рабочий день {workDay.start}–{workDay.end}</span>
+        )}
         {typeof bufferMinutes === 'number' && (
           <span className="pill pill-accent">Буфер {bufferMinutes} мин</span>
         )}

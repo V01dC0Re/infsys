@@ -146,6 +146,7 @@ export default function CalendarPage() {
       <AppHeader
         subtitle="Расписание занятий и свободные окна"
         bufferMinutes={bufferMinutes}
+        workDay={workDay}
       />
 
       <main className="layout">
