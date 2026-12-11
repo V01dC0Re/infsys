@@ -75,13 +75,14 @@ public class DemoDataInitializer implements ApplicationRunner {
         var annaId = students.save(new StudentProfile(tutorId, "Анна")).getId();
         var markId = students.save(new StudentProfile(tutorId, "Марк")).getId();
 
-        var templateId = templates.save(new CourseTemplate(tutorId, "Алгебра: базовый курс")).getId();
+        var templateId = templates.save(new CourseTemplate(tutorId, "Алгебра: базовый курс",
+                "Базовая программа по уравнениям и неравенствам")).getId();
         var templateTopics = List.of(
                 topics.save(new TemplateTopic(templateId, 0, "Линейные уравнения")),
                 topics.save(new TemplateTopic(templateId, 1, "Квадратные уравнения")),
                 topics.save(new TemplateTopic(templateId, 2, "Неравенства")));
 
-        var planId = plans.save(new StudyPlan(annaId, templateId)).getId();
+        var planId = plans.save(new StudyPlan(annaId, templateId, "Алгебра: базовый курс")).getId();
         var planItems = templateTopics.stream()
                 .map(topic -> items.save(new PlanItem(planId, topic.getId(), topic.getPosition(), topic.getTitle())))
                 .toList();

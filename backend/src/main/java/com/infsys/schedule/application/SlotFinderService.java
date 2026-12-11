@@ -13,6 +13,7 @@ import java.time.LocalTime;
 import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 
 @Service
 public class SlotFinderService {
@@ -37,22 +38,38 @@ public class SlotFinderService {
 
     @Transactional(readOnly = true)
     public List<FreeSlot> find(long tutorId, Instant from, Instant to, Duration length) {
+        return search(tutorId, from, to, length, null).slots();
+    }
+
+    @Transactional(readOnly = true)
+    public SlotSearchResult search(long tutorId, Instant from, Instant to, Duration length, Long excludeLessonId) {
+        if (!to.isAfter(from)) {
+            throw new IllegalArgumentException("Конец диапазона должен быть позже начала");
+        }
         if (Duration.between(from, to).toDays() > 31) {
             throw new IllegalArgumentException("Диапазон поиска не может превышать 31 день");
         }
         var tutor = accounts.findById(tutorId)
                 .orElseThrow(() -> new IllegalArgumentException("Преподаватель не найден"));
 
+        var buffer = Duration.ofMinutes(tutor.getBufferMinutes());
         var busy = new ArrayList<FreeSlot>();
-        for (var lesson : lessons.findCalendarLessons(tutorId, from, to)) {
+        for (var lesson : lessons.findCalendarLessons(tutorId, from.minus(buffer), to.plus(buffer))) {
+            if (excludeLessonId != null && Objects.equals(lesson.getId(), excludeLessonId)) {
+                continue;
+            }
             if (lesson.getStatus() == LessonStatus.SCHEDULED || lesson.getStatus() == LessonStatus.RESCHEDULED) {
                 busy.add(new FreeSlot(lesson.getStartAt(), lesson.getEndAt()));
             }
         }
-        return finder.find(from, to, length, tutor.getBufferMinutes(), zone, workStart, workEnd, busy);
+        var slots = finder.find(from, to, length, tutor.getBufferMinutes(), zone, workStart, workEnd, busy);
+        return new SlotSearchResult(zone.getId(), tutor.getBufferMinutes(), slots);
     }
 
     public ZoneId zone() {
         return zone;
+    }
+
+    public record SlotSearchResult(String timeZone, int bufferMinutes, List<FreeSlot> slots) {
     }
 }

@@ -28,18 +28,24 @@ public class SlotController {
     public SlotsResponse slots(
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) OffsetDateTime from,
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) OffsetDateTime to,
-            @RequestParam(defaultValue = "60") int durationMinutes) {
+            @RequestParam(defaultValue = "60") int durationMinutes,
+            @RequestParam(required = false) Long excludeLessonId) {
         if (durationMinutes <= 0) {
             throw new IllegalArgumentException("Длительность занятия должна быть положительной");
         }
         var tutorId = tutorContext.tutorId();
-        var slots = service.find(tutorId, from.toInstant(), to.toInstant(),
-                Duration.ofMinutes(durationMinutes));
-        return new SlotsResponse(tutorId, service.zone().getId(), durationMinutes,
-                slots.stream().map(slot -> new SlotDto(slot.startAt(), slot.endAt(), slot.minutes())).toList());
+        var result = service.search(tutorId, from.toInstant(), to.toInstant(),
+                Duration.ofMinutes(durationMinutes), excludeLessonId);
+        return new SlotsResponse(
+                tutorId,
+                result.timeZone(),
+                result.bufferMinutes(),
+                durationMinutes,
+                result.slots().stream().map(slot -> new SlotDto(slot.startAt(), slot.endAt(), slot.minutes())).toList());
     }
 
-    public record SlotsResponse(long tutorId, String timeZone, int durationMinutes, List<SlotDto> slots) {
+    public record SlotsResponse(long tutorId, String timeZone, int bufferMinutes,
+                                int durationMinutes, List<SlotDto> slots) {
     }
 
     public record SlotDto(Instant startAt, Instant endAt, long minutes) {

@@ -1,0 +1,46 @@
+import { NavLink } from 'react-router-dom'
+
+export default function AppHeader({ subtitle, bufferMinutes }) {
+  return (
+    <header className="topbar">
+      <div className="topbar-left">
+        <div className="brand">
+          <span className="brand-mark" aria-hidden="true" />
+          <div>
+            <strong>Органайзер репетитора</strong>
+            <span className="brand-sub">{subtitle}</span>
+          </div>
+        </div>
+
+        <nav className="main-nav" aria-label="Разделы">
+          <NavLink
+            to="/"
+            end
+            className={({ isActive }) => (isActive ? 'nav-link nav-link-active' : 'nav-link')}
+          >
+            Календарь
+          </NavLink>
+          <NavLink
+            to="/students"
+            className={({ isActive }) => (isActive ? 'nav-link nav-link-active' : 'nav-link')}
+          >
+            Ученики и планы
+          </NavLink>
+          <NavLink
+            to="/templates"
+            className={({ isActive }) => (isActive ? 'nav-link nav-link-active' : 'nav-link')}
+          >
+            Шаблоны курсов
+          </NavLink>
+        </nav>
+      </div>
+
+      <div className="topbar-meta">
+        <span className="pill">Рабочий день 08:00–23:00</span>
+        {typeof bufferMinutes === 'number' && (
+          <span className="pill pill-accent">Буфер {bufferMinutes} мин</span>
+        )}
+      </div>
+    </header>
+  )
+}
