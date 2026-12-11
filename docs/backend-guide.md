@@ -5,14 +5,25 @@
 
 ## Что уже работает
 
-Реализован один сценарий целиком — **подбор свободных окон** (Smart Slot Finder, FR-1.3):
+Реализованы два этапа целиком — смотри подробный разбор в [changes.md](changes.md).
+
+**Этап 1 — подбор свободных окон** (Smart Slot Finder, FR-1.3):
 
 ```
-GET /api/v1/schedule/slots?from=...&to=...&durationMinutes=60
+GET /api/v1/schedule/slots?from=...&to=...&durationMinutes=60&excludeLessonId=123
 ```
 
-Всё остальное (ученики, планы, материалы, доска, аутентификация) — это **слой хранения**:
-сущности и репозитории есть, но API-эндпоинтов и сервисов для них пока нет.
+**Этап 2 — жизненный цикл урока, ученики, шаблоны курсов, учебные планы:**
+
+| Группа | Эндпоинты |
+| --- | --- |
+| Расписание | `GET /lessons`, `POST /lessons`, `POST /lessons/{id}/reschedule`, `/cancel`, `/complete`, `PUT /lessons/{id}/topics` |
+| Ученики | `GET/POST /students`, `GET/PUT/DELETE /students/{id}` |
+| Шаблоны курсов | `GET/POST /templates`, `GET/PUT/DELETE /templates/{id}`, темы и `/topics/order` |
+| Учебные планы | `GET/POST /students/{id}/plans`, `PATCH/DELETE /plans/{id}`, темы плана, `/assign`, `/pair`, `/items/order` |
+
+Что пока **не** реализовано: загрузка материалов, сцена доски (только поля `board_url`),
+аутентификация (демо-режим с фиксированным преподавателем).
 
 ## Структура
 
@@ -45,8 +56,9 @@ com.infsys
 Проследим, что происходит при открытии страницы с календарём.
 
 ```
-1. Браузер            SlotFinderPage.jsx
-   FullCalendar сообщает видимую неделю → fetch('/api/v1/schedule/slots?...')
+1. Браузер            CalendarPage.jsx
+   FullCalendar сообщает видимую неделю →
+   параллельно fetch('/api/v1/lessons?...') и fetch('/api/v1/schedule/slots?...')
 
 2. Контроллер         SlotController.slots()
    Проверяет durationMinutes > 0, узнаёт tutorId, зовёт сервис
@@ -54,16 +66,24 @@ com.infsys
 3. Контекст           TutorContext.tutorId()
    В демо — берёт email из app.demo-tutor-email, ищет аккаунт в БД
 
-4. Сервис             SlotFinderService.find()
+4. Сервис             SlotFinderService.search()
    Читает buffer_minutes преподавателя
-   Читает уроки за период через LessonRepository
+   Читает уроки за [from - buffer, to + buffer] через LessonRepository
+   Пропускает урок с id = excludeLessonId (переносимый урок не блокирует сам себя)
    Оставляет только SCHEDULED и RESCHEDULED
 
 5. Алгоритм           SlotFinder.find()
    Чистая функция: рабочий день минус занятые интервалы (с буфером)
+   «Сейчас» округляется вверх до 5 минут, чтобы окна не начинались с 11:14
 
-6. Ответ              SlotsResponse { slots: [{startAt, endAt, minutes}] }
+6. Ответ              SlotsResponse {
+                         tutorId, timeZone, bufferMinutes, durationMinutes,
+                         workStart, workEnd, slots: [{startAt, endAt, minutes}]
+                       }
 ```
+
+Занятые уроки фронтенд рисует из ответа `GET /lessons` — отдельного списка `busy`
+в ответе слотов нет, чтобы не дублировать данные.
 
 Ничего не пишется в БД — сценарий только на чтение.
 
@@ -72,8 +92,12 @@ com.infsys
 | Файл | Роль |
 | --- | --- |
 | `api/SlotController.java` | Эндпоинт `GET /slots`. Два `record` внутри — форма JSON. |
+| `api/LessonController.java` | `GET/POST /lessons`, перенос, отмена, завершение, темы урока. |
 | `application/SlotFinder.java` | **Алгоритм.** Без Spring, без БД — легко тестировать. |
 | `application/SlotFinderService.java` | Связка «БД → алгоритм». Единственный, кто знает про репозитории. |
+| `application/ScheduleService.java` | Блокировка преподавателя, проверка доступности слота. |
+| `application/LessonApplicationService.java` | Жизненный цикл урока: создание, перенос, отмена, завершение. |
+| `application/LessonSummaryQueryService.java` | Краткие сведения об уроках для модуля `curriculum`. |
 | `application/FreeSlot.java` | `record` с парой `Instant` и проверкой в конструкторе. |
 | `domain/LessonStatus.java` | `SCHEDULED`, `RESCHEDULED`, `COMPLETED`, `CANCELLED`. |
 | `persistence/Lesson.java` | Сущность урока. `@Version` — оптимистичная блокировка. |
@@ -84,9 +108,11 @@ com.infsys
 ### Как работает SlotFinder
 
 1. Каждый занятый интервал расширяется на `bufferMinutes` в обе стороны.
-2. По каждому дню диапазона берётся окно `08:00–23:00` в нужной зоне.
+2. По каждому дню диапазона берётся окно `app.work-day-start`–`app.work-day-end`
+   (по умолчанию `08:00–23:00`) в зоне `app.time-zone`.
 3. Из окна вычитаются расширенные занятые интервалы.
 4. Отбрасываются куски короче требуемой длительности.
+5. Начало поиска — «сейчас», округлённое вверх до 5 минут.
 
 Условие пересечения **совпадает** с триггером `check_lesson_overlap` в PostgreSQL.
 Поэтому урок, созданный в найденном окне, не получит 409 от базы.
@@ -138,6 +164,7 @@ Security закрыл бы API сгенерированным паролем. П
 | --- | --- |
 | `db/migration/V1__init_schema.sql` | 13 таблиц, FK, CHECK, UNIQUE, индексы |
 | `db/migration/V2__functions_and_triggers.sql` | Триггер пересечений и функция отмены |
+| `db/migration/V3__add_student_board_and_plan_metadata.sql` | `student_profiles.board_url`, `course_templates.description`, `study_plans.title` |
 
 **Триггер `check_lesson_overlap`** — не даёт двум активным урокам пересечься
 с учётом буфера. Работает на `INSERT` и `UPDATE` полей `tutor_id`, `start_at`, `end_at`, `status`.
@@ -166,9 +193,15 @@ Security закрыл бы API сгенерированным паролем. П
 | Файл | Что проверяет | Нужна БД |
 | --- | --- | --- |
 | `SlotFinderTest` | 6 тестов алгоритма: пустой день, разрез урока, граница буфера, границы дня, плохие параметры | нет |
+| `SlotFinderServiceTest` | `excludeLessonId`, отменённые уроки, расширение диапазона на буфер | нет |
+| `LessonApplicationServiceTest` | Создание/перенос/отмена/завершение урока, конфликты версий | нет |
+| `StudentServiceTest` | CRUD учеников, проверка владельца, валидация `boardUrl` | нет |
+| `CourseTemplateServiceTest`, `StudyPlanServiceTest` | Шаблоны, темы, планы, переупорядочивание | нет |
+| `LessonControllerWebTest`, `CurriculumAndStudentWebTest` | HTTP-контракты и коды ошибок | нет |
 | `PersistenceTest` | Маппинги, сохранение/чтение, вызов функции отмены | да |
+| `ScheduleIntegrationTest`, `CurriculumIntegrationTest` | Сквозные сценарии с реальной схемой | да |
 
-`PersistenceTest` пропускается, если не задана переменная `PERSISTENCE_TEST_DB_URL`.
+`PersistenceTest` и `*IntegrationTest` пропускаются, если не задана переменная `PERSISTENCE_TEST_DB_URL`.
 Запуск на отдельной базе:
 
 ```bash
@@ -193,9 +226,9 @@ mvn -f backend/pom.xml test
 | Задача | Куда идти |
 | --- | --- |
 | Новый эндпоинт | `api/` нужного модуля + метод в сервисе `application/` |
-| Новая таблица | миграция `V3__*.sql` + сущность и репозиторий в `persistence/` |
+| Новая таблица | миграция `V4__*.sql` + сущность и репозиторий в `persistence/` |
 | Новая бизнес-проверка | `application/`, не в контроллере |
-| Ошибка → HTTP-код | `ApiExceptionHandler` |
+| Ошибка → HTTP-код | `ApiExceptionHandler` (`ConflictException` → 409, `ResourceNotFoundException` → 404) |
 | Настройка | `application.yml` в блок `app:` |
 
 Правило: контроллер не знает про репозитории, репозиторий не знает про HTTP.
@@ -204,6 +237,6 @@ mvn -f backend/pom.xml test
 ## Что ещё не сделано
 
 - Аутентификация: `SecurityConfig` открыт, `refresh_sessions` пишется, но логики ротации нет.
-- API для учеников, планов, материалов, доски — есть только хранение.
+- API для материалов и сцены доски — есть только хранение (ученики, шаблоны и планы уже покрыты).
 - Создание/перенос урока — есть сущность и триггер, нет эндпоинтов.
 - Отмена урока — `LessonCancellation` готов, но не подключён к контроллеру.
