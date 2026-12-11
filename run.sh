@@ -32,6 +32,30 @@ port_busy() {
     ss -ltn 2>/dev/null | grep -q ":$1 " || netstat -ltn 2>/dev/null | grep -q ":$1 "
 }
 
+# Проект собран под Java 17. На более новых JDK падают тесты (Mockito не умеет
+# мокать классы на Java 27), а spring-boot:run может вести себя непредсказуемо.
+# Поэтому ищем JDK 17 даже если JAVA_HOME указывает на что-то новее.
+java_major() {
+    "$1/bin/java" -version 2>&1 | sed -n 's/.*version "\([0-9]*\).*/\1/p' | head -1
+}
+
+use_java17() {
+    if [[ -n "${JAVA_HOME:-}" ]] && [[ -x "$JAVA_HOME/bin/java" ]] && [[ "$(java_major "$JAVA_HOME")" == "17" ]]; then
+        return 0
+    fi
+    local candidate
+    for candidate in /usr/lib/jvm/java-17-openjdk /usr/lib/jvm/java-17-openjdk-amd64 \
+                     /usr/lib/jvm/temurin-17-jdk /Library/Java/JavaVirtualMachines/temurin-17.jdk/Contents/Home; do
+        if [[ -x "$candidate/bin/java" ]] && [[ "$(java_major "$candidate")" == "17" ]]; then
+            export JAVA_HOME="$candidate"
+            echo "→ JAVA_HOME=$JAVA_HOME"
+            return 0
+        fi
+    done
+    echo '  предупреждение: JDK 17 не найден, использую текущий java'
+    return 0
+}
+
 wait_for() {
     local description="$1" port="$2" timeout="${3:-90}" elapsed=0
     printf 'Жду %s' "$description"
@@ -80,6 +104,7 @@ start_backend() {
         exit 1
     fi
     echo '→ Backend (Maven), лог: .run/backend.log'
+    use_java17
     (cd "$ROOT" && nohup mvn -B -f backend/pom.xml spring-boot:run >"$BACKEND_LOG" 2>&1 &)
     wait_for 'backend (8080)' 8080 120 || {
         tail -30 "$BACKEND_LOG"
