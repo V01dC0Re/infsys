@@ -43,3 +43,30 @@ describe('styles.css: перенос текста в модалке урока',
     expect(ruleBody('.curriculum-desc')).toContain('overflow-wrap: anywhere')
   })
 })
+
+describe('styles.css: событие в календаре не выходит за блок', () => {
+  it('контейнер события ограничивает высоту', () => {
+    // Селектор составной: .fc-custom-lesson, .fc-custom-slot { ... }
+    const start = css.indexOf('.fc-custom-lesson')
+    expect(start).toBeGreaterThan(-1)
+    const block = css.slice(start, css.indexOf('}', start))
+    expect(block).toContain('height: 100%')
+    expect(block).toContain('min-height: 0')
+    expect(block).toContain('overflow: hidden')
+  })
+
+  it('содержимое FullCalendar обрезается по границе события', () => {
+    expect(ruleBody('.calendar-shell .fc-event-main')).toContain('overflow: hidden')
+  })
+
+  it('имя ученика не вытесняет темы', () => {
+    const name = ruleBody('.fc-lesson-name')
+    expect(name).toContain('min-width: 0')
+    expect(name).toContain('text-overflow: ellipsis')
+  })
+
+  it('статус скрывается на коротких событиях', () => {
+    expect(css).toContain('@container (max-height: 60px)')
+    expect(css).toContain('container-type: size')
+  })
+})

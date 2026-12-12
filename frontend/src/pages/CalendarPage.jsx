@@ -335,11 +335,11 @@ export default function CalendarPage() {
                   <div className="fc-custom-lesson">
                     <div className="fc-lesson-head">
                       <span className="fc-event-time">{arg.timeText}</span>
+                      <strong className="fc-lesson-name">{lesson?.studentName}</strong>
                       <span className="fc-lesson-state">{meta.label}</span>
                     </div>
-                    <div className="fc-event-title">{lesson?.studentName}</div>
                     {topics.length > 0 && (
-                      <div className="fc-lesson-topics">
+                      <div className="fc-lesson-text">
                         {topics.map((t) => t.title).join(' · ')}
                       </div>
                     )}
