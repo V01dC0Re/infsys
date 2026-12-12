@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   addTemplateTopic,
   createTemplate,
@@ -36,29 +36,38 @@ export default function TemplatesPage() {
 
   const [saving, setSaving] = useState(false)
 
-  const loadTemplates = async (preferId = null) => {
+  const selectedIdRef = useRef(selectedId)
+  selectedIdRef.current = selectedId
+  const requestId = useRef(0)
+
+  const loadTemplates = useCallback(async (preferId = null) => {
+    const current = ++requestId.current
     setLoading(true)
     setError('')
     try {
       const res = await fetchTemplates()
+      if (current !== requestId.current) {
+        return
+      }
       const list = res.templates || []
       setTemplates(list)
-      const targetId = preferId ?? selectedId
-      if (targetId && list.some((t) => t.id === targetId)) {
-        setSelectedId(targetId)
-      } else {
-        setSelectedId(list[0]?.id ?? null)
-      }
+      const targetId = preferId ?? selectedIdRef.current
+      setSelectedId(targetId && list.some((t) => t.id === targetId) ? targetId : list[0]?.id ?? null)
     } catch (err) {
+      if (current !== requestId.current) {
+        return
+      }
       setError(err.message)
     } finally {
-      setLoading(false)
+      if (current === requestId.current) {
+        setLoading(false)
+      }
     }
-  }
+  }, [])
 
   useEffect(() => {
     loadTemplates()
-  }, [])
+  }, [loadTemplates])
 
   const selected = templates.find((t) => t.id === selectedId) || null
 
@@ -116,14 +125,18 @@ export default function TemplatesPage() {
 
   const handleDeleteTemplate = async () => {
     if (!selected) return
+    const deletedId = selected.id
     setSaving(true)
     setError('')
     try {
-      await deleteTemplate(selected.id)
-      const remaining = templates.filter((t) => t.id !== selected.id)
+      await deleteTemplate(deletedId)
+      const remaining = templates.filter((t) => t.id !== deletedId)
       setTemplates(remaining)
-      setSelectedId(remaining[0]?.id ?? null)
-      setEditingTemplate(false)
+      // Позднее удаление не должно перебивать выбор, сделанный пользователем.
+      if (selectedIdRef.current === deletedId) {
+        setSelectedId(remaining[0]?.id ?? null)
+        setEditingTemplate(false)
+      }
     } catch (err) {
       setError(err.message)
     } finally {

@@ -7,6 +7,7 @@ import com.infsys.curriculum.persistence.PlanItem;
 import com.infsys.curriculum.persistence.PlanItemRepository;
 import com.infsys.curriculum.persistence.StudyPlan;
 import com.infsys.curriculum.persistence.StudyPlanRepository;
+import com.infsys.identity.application.TutorLock;
 import com.infsys.identity.persistence.UserAccount;
 import com.infsys.identity.persistence.UserAccountRepository;
 import com.infsys.schedule.application.LessonApplicationService;
@@ -27,6 +28,7 @@ import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.orm.jpa.JpaSystemException;
 
+import java.sql.SQLException;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.UUID;
@@ -43,6 +45,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 @EnabledIfEnvironmentVariable(named = "PERSISTENCE_TEST_DB_URL", matches = "jdbc:postgresql:.+")
 @Import({
         ScheduleService.class,
+        TutorLock.class,
         LessonApplicationService.class,
         LessonCancellation.class,
         StudentService.class,
@@ -123,9 +126,23 @@ class ScheduleIntegrationTest {
 
         lessonService.createLesson(tutorId, studentId, day1, day1.plus(1, ChronoUnit.HOURS));
 
+        // Конфликт должен опознаваться по SQLSTATE из V4, а не по тексту сообщения.
         assertThatThrownBy(() -> lessonRepository.saveAndFlush(
                 new Lesson(tutorId, studentId, day1.plus(62, ChronoUnit.MINUTES), day1.plus(122, ChronoUnit.MINUTES))))
                 .isInstanceOf(JpaSystemException.class)
-                .hasMessageContaining("пересекается");
+                .satisfies(exception -> assertThat(sqlStateOf(exception)).isEqualTo("PZ001"));
+    }
+
+    private static String sqlStateOf(Throwable throwable) {
+        for (var current = throwable; current != null; current = current.getCause()) {
+            if (current instanceof SQLException sqlException) {
+                for (var nested = sqlException; nested != null; nested = nested.getNextException()) {
+                    if (nested.getSQLState() != null) {
+                        return nested.getSQLState();
+                    }
+                }
+            }
+        }
+        return null;
     }
 }

@@ -370,7 +370,9 @@ export default function CalendarPage() {
         students={students}
         onClose={() => setCreateDraft(null)}
         onCreated={() => {
-          setCreateDraft(null)
+          // Пока запрос летел, пользователь мог открыть другой диалог.
+          // Закрываем только тот, который действительно сохраняли.
+          setCreateDraft((current) => (current === createDraft ? null : current))
           refreshCalendar()
         }}
         onRefreshRequested={refreshCalendar}
@@ -380,7 +382,7 @@ export default function CalendarPage() {
         lesson={selectedLesson}
         onClose={() => setSelectedLesson(null)}
         onUpdated={() => {
-          setSelectedLesson(null)
+          setSelectedLesson((current) => (current === selectedLesson ? null : current))
           refreshCalendar()
         }}
         onRefreshRequested={refreshCalendar}

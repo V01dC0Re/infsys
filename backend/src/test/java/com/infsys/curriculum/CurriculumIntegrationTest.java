@@ -5,6 +5,7 @@ import com.infsys.curriculum.application.LessonTopicSummary;
 import com.infsys.curriculum.application.LessonTopicsQueryService;
 import com.infsys.curriculum.application.StudyPlanService;
 import com.infsys.curriculum.domain.TopicPriority;
+import com.infsys.identity.application.TutorLock;
 import com.infsys.identity.persistence.UserAccount;
 import com.infsys.identity.persistence.UserAccountRepository;
 import com.infsys.schedule.application.LessonApplicationService;
@@ -40,6 +41,7 @@ import static org.assertj.core.api.Assertions.assertThat;
         CourseTemplateService.class,
         StudyPlanService.class,
         ScheduleService.class,
+        TutorLock.class,
         LessonApplicationService.class,
         LessonCancellation.class,
         LessonTopicsQueryService.class,
@@ -102,5 +104,60 @@ class CurriculumIntegrationTest {
         assertThat(calendar.lessons().get(0).topics())
                 .extracting(LessonTopicSummary::title)
                 .containsExactly("Повторение тригонометрии", "Логарифмы");
+    }
+
+    /**
+     * Отмена урока переносит только незавершённые темы. Если завершена тема
+     * в позиции 0, оставшаяся раньше переезжала одна, сохраняя lesson_position = 1.
+     * Следующее назначение второй темы на этот урок падало на
+     * uq_plan_items_lesson_position. Здесь проверяем, что после отмены
+     * позиции плотные и назначение второй темы проходит.
+     */
+    @Test
+    void compactLessonPositionsAfterCancellingPartiallyCompletedLesson() {
+        var tutorId = accounts.save(new UserAccount(UUID.randomUUID() + "@example.test", "hash")).getId();
+        var student = studentService.createStudent(tutorId, "Борис", "Ким", null, null);
+
+        var plan = planService.createPlan(tutorId, student.id(), null, "План Бориса");
+        plan = planService.addItem(tutorId, plan.id(), "Тема A", null, TopicPriority.STANDARD);
+        plan = planService.addItem(tutorId, plan.id(), "Тема B", null, TopicPriority.STANDARD);
+        plan = planService.addItem(tutorId, plan.id(), "Тема C", null, TopicPriority.STANDARD);
+        var idA = plan.items().get(0).id();
+        var idB = plan.items().get(1).id();
+        var idC = plan.items().get(2).id();
+
+        var day1 = Instant.now().truncatedTo(ChronoUnit.MINUTES).plus(1, ChronoUnit.DAYS);
+        var day2 = day1.plus(1, ChronoUnit.DAYS);
+        var lesson1 = lessonService.createLesson(tutorId, student.id(), day1, day1.plus(1, ChronoUnit.HOURS));
+        var lesson2 = lessonService.createLesson(tutorId, student.id(), day2, day2.plus(1, ChronoUnit.HOURS));
+
+        // Спариваем A и B на первом уроке, затем отмечаем A завершённой.
+        plan = planService.pairAdjacentTopicsOnLesson(tutorId, plan.id(), idA, lesson1.id());
+        plan = planService.updateItem(tutorId, plan.id(), idA, "Тема A", null, TopicPriority.STANDARD, true);
+        entityManager.flush();
+        entityManager.clear();
+
+        lessonService.cancelLesson(tutorId, lesson1.id(), lesson1.version());
+        entityManager.flush();
+        entityManager.clear();
+
+        // Незавершённая B должна переехать на второй урок с позицией 0.
+        var movedItem = planService.getStudentCurriculum(tutorId, student.id()).plans().stream()
+                .flatMap(p -> p.items().stream())
+                .filter(item -> item.id() == idB)
+                .findFirst()
+                .orElseThrow();
+        assertThat(movedItem.lessonId()).isEqualTo(lesson2.id());
+        assertThat(movedItem.lessonPosition()).isZero();
+
+        // И на этот урок должно спокойно назначаться второе место.
+        planService.assignSingleTopicToLesson(tutorId, plan.id(), idC, lesson2.id());
+        entityManager.flush();
+        entityManager.clear();
+
+        var lesson2Topics = lessonService.getCalendar(
+                        tutorId, day2.minus(1, ChronoUnit.HOURS), day2.plus(2, ChronoUnit.HOURS), false)
+                .lessons().get(0).topics();
+        assertThat(lesson2Topics).extracting(LessonTopicSummary::title).containsExactly("Тема B", "Тема C");
     }
 }
