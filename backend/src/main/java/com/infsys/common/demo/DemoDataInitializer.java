@@ -2,12 +2,12 @@ package com.infsys.common.demo;
 
 import com.infsys.curriculum.persistence.CourseTemplate;
 import com.infsys.curriculum.persistence.CourseTemplateRepository;
-import com.infsys.curriculum.persistence.PlanItem;
-import com.infsys.curriculum.persistence.PlanItemRepository;
-import com.infsys.curriculum.persistence.StudyPlan;
-import com.infsys.curriculum.persistence.StudyPlanRepository;
-import com.infsys.curriculum.persistence.TemplateTopic;
-import com.infsys.curriculum.persistence.TemplateTopicRepository;
+import com.infsys.curriculum.persistence.StudentCourse;
+import com.infsys.curriculum.persistence.StudentCourseRepository;
+import com.infsys.curriculum.persistence.StudentLesson;
+import com.infsys.curriculum.persistence.StudentLessonRepository;
+import com.infsys.curriculum.persistence.TemplateLesson;
+import com.infsys.curriculum.persistence.TemplateLessonRepository;
 import com.infsys.identity.persistence.UserAccount;
 import com.infsys.identity.persistence.UserAccountRepository;
 import com.infsys.schedule.persistence.Lesson;
@@ -25,11 +25,16 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.Duration;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
+import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Наполняет пустую базу данными для демонстрации подбора окон.
+ * Наполняет пустую базу данными для демонстрации.
  * На базе с существующими учётными записями ничего не делает.
+ *
+ * <p>Курс Анны назначается из шаблона: структура — копия ссылок, контент
+ * наследуется. Марк показывается без курса, чтобы демонстрировать пустое
+ * состояние.
  */
 @Component
 public class DemoDataInitializer implements ApplicationRunner {
@@ -38,9 +43,9 @@ public class DemoDataInitializer implements ApplicationRunner {
     private final UserAccountRepository accounts;
     private final StudentProfileRepository students;
     private final CourseTemplateRepository templates;
-    private final TemplateTopicRepository topics;
-    private final StudyPlanRepository plans;
-    private final PlanItemRepository items;
+    private final TemplateLessonRepository templateLessons;
+    private final StudentCourseRepository courses;
+    private final StudentLessonRepository courseLessons;
     private final LessonRepository lessons;
     private final ZoneId zone;
     private final String demoEmail;
@@ -48,18 +53,18 @@ public class DemoDataInitializer implements ApplicationRunner {
     public DemoDataInitializer(UserAccountRepository accounts,
                                StudentProfileRepository students,
                                CourseTemplateRepository templates,
-                               TemplateTopicRepository topics,
-                               StudyPlanRepository plans,
-                               PlanItemRepository items,
+                               TemplateLessonRepository templateLessons,
+                               StudentCourseRepository courses,
+                               StudentLessonRepository courseLessons,
                                LessonRepository lessons,
                                @Value("${app.time-zone:Europe/Moscow}") String zone,
                                @Value("${app.demo-tutor-email:demo@example.test}") String demoEmail) {
         this.accounts = accounts;
         this.students = students;
         this.templates = templates;
-        this.topics = topics;
-        this.plans = plans;
-        this.items = items;
+        this.templateLessons = templateLessons;
+        this.courses = courses;
+        this.courseLessons = courseLessons;
         this.lessons = lessons;
         this.zone = ZoneId.of(zone);
         this.demoEmail = demoEmail;
@@ -73,32 +78,39 @@ public class DemoDataInitializer implements ApplicationRunner {
         }
         var tutorId = accounts.save(new UserAccount(demoEmail, "{noop}demo")).getId();
         var annaId = students.save(new StudentProfile(tutorId, "Анна")).getId();
-        var markId = students.save(new StudentProfile(tutorId, "Марк")).getId();
+        students.save(new StudentProfile(tutorId, "Марк"));
 
         var templateId = templates.save(new CourseTemplate(tutorId, "Алгебра: базовый курс",
                 "Базовая программа по уравнениям и неравенствам")).getId();
-        var templateTopics = List.of(
-                topics.save(new TemplateTopic(templateId, 0, "Линейные уравнения")),
-                topics.save(new TemplateTopic(templateId, 1, "Квадратные уравнения")),
-                topics.save(new TemplateTopic(templateId, 2, "Неравенства")));
+        var titles = List.of("Линейные уравнения", "Квадратные уравнения", "Неравенства");
+        var templateLessons = new ArrayList<TemplateLesson>();
+        for (int i = 0; i < titles.size(); i++) {
+            var templateLesson = new TemplateLesson(templateId, i, titles.get(i));
+            templateLesson.updateContent(titles.get(i), "Тема " + (i + 1) + " базового курса", 60, java.time.Instant.now());
+            templateLessons.add(templateLessonsSave(templateLesson));
+        }
 
-        var planId = plans.save(new StudyPlan(annaId, templateId, "Алгебра: базовый курс")).getId();
-        var planItems = templateTopics.stream()
-                .map(topic -> items.save(new PlanItem(planId, topic.getId(), topic.getPosition(), topic.getTitle())))
-                .toList();
+        // Назначение шаблона: копируются ссылки и порядок, контент не копируется.
+        var course = courses.saveAndFlush(new StudentCourse(annaId, templateId));
+        var courseLessonsCreated = new ArrayList<StudentLesson>();
+        for (int i = 0; i < templateLessons.size(); i++) {
+            courseLessonsCreated.add(new StudentLesson(course.getId(), templateLessons.get(i).getId(), i, null));
+        }
+        courseLessons.saveAllAndFlush(courseLessonsCreated);
 
         var tomorrow = ZonedDateTime.now(zone).plusDays(1)
                 .withHour(10).withMinute(0).withSecond(0).withNano(0).toInstant();
         var first = lessons.save(new Lesson(tutorId, annaId, tomorrow, tomorrow.plus(Duration.ofHours(1))));
-        // Второй урок Анны — через день в 15:00, чтобы неделя выглядела разнообразнее.
         var secondStart = tomorrow.plus(Duration.ofDays(2)).plus(Duration.ofHours(5));
         var second = lessons.save(new Lesson(tutorId, annaId, secondStart, secondStart.plus(Duration.ofHours(1))));
-        planItems.get(0).assignToLesson(first.getId(), (short) 0);
-        planItems.get(1).assignToLesson(second.getId(), (short) 0);
-
-        var markStart = tomorrow.plus(Duration.ofHours(2));
-        lessons.save(new Lesson(tutorId, markId, markStart, markStart.plus(Duration.ofHours(1))));
+        courseLessonsCreated.get(0).assignToLesson(first.getId(), (short) 0);
+        courseLessonsCreated.get(1).assignToLesson(second.getId(), (short) 0);
+        courseLessons.saveAllAndFlush(courseLessonsCreated);
 
         log.info("Демо-данные созданы: преподаватель {}, учеников 2, уроков 3", demoEmail);
+    }
+
+    private TemplateLesson templateLessonsSave(TemplateLesson lesson) {
+        return templateLessons.save(lesson);
     }
 }

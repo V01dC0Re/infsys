@@ -3,7 +3,7 @@ package com.infsys.schedule.application;
 import com.infsys.common.application.ConflictException;
 import com.infsys.common.application.ResourceNotFoundException;
 import com.infsys.curriculum.application.LessonTopicSummary;
-import com.infsys.curriculum.application.LessonTopicsQueryService;
+import com.infsys.curriculum.application.StudentCourseService;
 import com.infsys.schedule.domain.LessonStatus;
 import com.infsys.schedule.persistence.Lesson;
 import com.infsys.schedule.persistence.LessonCancellation;
@@ -22,18 +22,18 @@ public class LessonApplicationService {
     private final LessonRepository lessons;
     private final LessonCancellation lessonCancellation;
     private final StudentService studentService;
-    private final LessonTopicsQueryService topicsQueryService;
+    private final StudentCourseService courseService;
 
     public LessonApplicationService(ScheduleService scheduleService,
                                     LessonRepository lessons,
                                     LessonCancellation lessonCancellation,
                                     StudentService studentService,
-                                    LessonTopicsQueryService topicsQueryService) {
+                                    StudentCourseService courseService) {
         this.scheduleService = scheduleService;
         this.lessons = lessons;
         this.lessonCancellation = lessonCancellation;
         this.studentService = studentService;
-        this.topicsQueryService = topicsQueryService;
+        this.courseService = courseService;
     }
 
     @Transactional(readOnly = true)
@@ -45,7 +45,7 @@ public class LessonApplicationService {
         var studentIds = result.lessons().stream().map(Lesson::getStudentId).distinct().toList();
         var lessonIds = result.lessons().stream().map(Lesson::getId).toList();
         var studentsById = studentService.findMapByIds(tutorId, studentIds);
-        var topicsByLessonId = topicsQueryService.findTopicsByLessonIds(lessonIds);
+        var topicsByLessonId = courseService.findTopicsByClassIds(lessonIds);
 
         var items = result.lessons().stream()
                 .map(lesson -> {
@@ -148,7 +148,7 @@ public class LessonApplicationService {
 
     private LessonView buildDetailedView(long tutorId, Lesson lesson) {
         var student = studentService.requireOwned(tutorId, lesson.getStudentId());
-        var topics = topicsQueryService.findTopicsForLesson(lesson.getId());
+        var topics = courseService.findTopicsForClass(lesson.getId());
         return toView(lesson, student.displayName(), student.boardUrl(), topics);
     }
 

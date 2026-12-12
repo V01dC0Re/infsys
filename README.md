@@ -17,7 +17,7 @@ infsys/
 │       │   │   ├── identity/      # API, доступ, аутентификация
 │       │   │   ├── schedule/      # расписание и свободные окна
 │       │   │   ├── preparation/   # панель подготовки и чек-листы
-│       │   │   ├── curriculum/    # шаблоны курсов и учебные планы
+│       │   │   ├── curriculum/    # шаблоны курсов и курсы учеников
 │       │   │   ├── workspace/     # рабочее место урока и доска
 │       │   │   ├── students/      # профили учеников
 │       │   │   └── materials/     # файлы и квоты
@@ -46,13 +46,16 @@ infsys/
 ## База данных
 
 Схема соответствует разделу «Модель данных» документа `docs/architecture.tex`
-и содержит 17 таблиц:
+и содержит 14 таблиц:
 
 `user_accounts`, `student_profiles`, `recurring_rules`, `lessons`,
-`course_templates`, `template_topics`, `study_plans`, `plan_items`,
-`lesson_topic_assignments`, `preparation_checklists`, `homeworks`, `materials`,
-`lesson_materials` (M:N), `plan_item_materials` (M:N), `board_scenes`,
-`storage_accounts`, `refresh_sessions`.
+`course_templates`, `template_lessons`, `student_courses`, `student_lessons`,
+`hidden_template_lessons`, `materials`, `lesson_materials` (M:N),
+`student_lesson_materials` (M:N), `board_scenes`, `refresh_sessions`.
+
+Модель курса ученика описана в [docs/course-inheritance.md](docs/course-inheritance.md):
+структура копируется из шаблона один раз, контент наследуется до прохождения
+(разреженные оверлеи полей), прохождение замораживает контент снимком.
 
 Схема включает ограничения целостности (`CHECK`, `UNIQUE`, внешние ключи),
 индексы и PL/pgSQL-функции (`cancel_lesson_and_reassign`, проверка пересечений).
@@ -103,11 +106,12 @@ Vite проксирует `/api` на backend, поэтому фронтенд �
 ### Что уже работает в интерфейсе
 
 - **Календарь** (`/`) — сетка уроков и свободных окон, создание, перенос и отмена занятий.
-- **Ученики и планы** (`/students`) — профили, ссылка на доску, учебные планы и темы.
-- **Шаблоны курсов** (`/templates`) — библиотека мастер-шаблонов и их темы.
+- **Ученики и курсы** (`/students`) — профили, ссылка на доску, курсы ученика и их уроки.
+- **Шаблоны курсов** (`/templates`) — библиотека мастер-шаблонов и их уроки.
 
 Демо-данные создаются автоматически при пустой БД: преподаватель
-`demo@example.test`, ученики Анна и Марк, шаблон «Алгебра: базовый курс».
+`demo@example.test`, ученики Анна и Марк, шаблон «Алгебра: базовый курс»
+и курс Анны, назначенный из этого шаблона.
 
 ### Тесты
 
@@ -131,6 +135,6 @@ JAVA_HOME=/usr/lib/jvm/java-17-openjdk mvn -f backend/pom.xml test
 
 ```bash
 npm --prefix frontend test    # Vitest + Testing Library
-npm --prefix frontend lint    # ESLint
+npm --prefix frontend run lint  # ESLint
 npm --prefix frontend run build
 ```

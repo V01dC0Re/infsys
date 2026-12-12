@@ -24,3 +24,8 @@ frontend/dist/
 *.iml
 .DS_Store
 Thumbs.db
+# Состояние агента
+.pi/
+
+# pi goal state
+.pi/

@@ -20,6 +20,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.time.Instant;
 import java.util.List;
 
 @RestController
@@ -64,10 +65,10 @@ public class CourseTemplateController {
         service.deleteTemplate(tutorContext.tutorId(), id);
     }
 
-    @PostMapping("/{id}/topics")
-    public ResponseEntity<TemplateDto> addTopic(@PathVariable long id,
-                                                @Valid @RequestBody SaveTopicRequest request) {
-        var updated = service.addTopic(
+    @PostMapping("/{id}/lessons")
+    public ResponseEntity<TemplateDto> addLesson(@PathVariable long id,
+                                                 @Valid @RequestBody SaveLessonRequest request) {
+        var updated = service.addLesson(
                 tutorContext.tutorId(),
                 id,
                 request.title(),
@@ -76,44 +77,59 @@ public class CourseTemplateController {
         return ResponseEntity.status(HttpStatus.CREATED).body(toDto(updated));
     }
 
-    @PutMapping("/{id}/topics/{topicId}")
-    public TemplateDto updateTopic(@PathVariable long id,
-                                   @PathVariable long topicId,
-                                   @Valid @RequestBody SaveTopicRequest request) {
-        return toDto(service.updateTopic(
+    @PutMapping("/{id}/lessons/{lessonId}")
+    public TemplateDto updateLesson(@PathVariable long id,
+                                    @PathVariable long lessonId,
+                                    @Valid @RequestBody SaveLessonRequest request) {
+        return toDto(service.updateLesson(
                 tutorContext.tutorId(),
                 id,
-                topicId,
+                lessonId,
                 request.title(),
                 request.description(),
                 request.durationMinutes()));
     }
 
-    @DeleteMapping("/{id}/topics/{topicId}")
-    public TemplateDto deleteTopic(@PathVariable long id, @PathVariable long topicId) {
-        return toDto(service.deleteTopic(tutorContext.tutorId(), id, topicId));
+    /** «Удаление» урока шаблона — архивация: строки учеников остаются. */
+    @DeleteMapping("/{id}/lessons/{lessonId}")
+    public TemplateDto archiveLesson(@PathVariable long id, @PathVariable long lessonId) {
+        return toDto(service.archiveLesson(tutorContext.tutorId(), id, lessonId));
     }
 
-    @PutMapping("/{id}/topics/order")
-    public TemplateDto reorderTopics(@PathVariable long id,
-                                     @Valid @RequestBody ReorderTopicsRequest request) {
-        return toDto(service.reorderTopics(tutorContext.tutorId(), id, request.topicIds()));
+    @PostMapping("/{id}/lessons/{lessonId}/restore")
+    public TemplateDto restoreLesson(@PathVariable long id, @PathVariable long lessonId) {
+        return toDto(service.restoreLesson(tutorContext.tutorId(), id, lessonId));
+    }
+
+    @PutMapping("/{id}/lessons/order")
+    public TemplateDto reorderLessons(@PathVariable long id,
+                                      @Valid @RequestBody ReorderLessonsRequest request) {
+        return toDto(service.reorderLessons(tutorContext.tutorId(), id, request.lessonIds()));
     }
 
     private static TemplateDto toDto(CourseTemplateView view) {
-        var topics = view.topics().stream()
-                .map(t -> new TemplateTopicDto(t.id(), t.position(), t.title(), t.description(), t.durationMinutes()))
+        var lessons = view.lessons().stream()
+                .map(l -> new TemplateLessonDto(
+                        l.id(), l.position(), l.title(), l.description(), l.durationMinutes(),
+                        l.archived(), l.contentUpdatedAt()))
                 .toList();
-        return new TemplateDto(view.id(), view.title(), view.description(), topics);
+        return new TemplateDto(view.id(), view.title(), view.description(), lessons);
     }
 
     public record TemplatesResponse(List<TemplateDto> templates) {
     }
 
-    public record TemplateDto(long id, String title, String description, List<TemplateTopicDto> topics) {
+    public record TemplateDto(long id, String title, String description, List<TemplateLessonDto> lessons) {
     }
 
-    public record TemplateTopicDto(long id, int position, String title, String description, Integer durationMinutes) {
+    public record TemplateLessonDto(
+            long id,
+            int position,
+            String title,
+            String description,
+            Integer durationMinutes,
+            boolean archived,
+            Instant contentUpdatedAt) {
     }
 
     public record SaveTemplateRequest(
@@ -124,18 +140,18 @@ public class CourseTemplateController {
             String description) {
     }
 
-    public record SaveTopicRequest(
-            @NotBlank(message = "Укажите название темы")
-            @Size(max = 200, message = "Название темы не длиннее 200 символов")
+    public record SaveLessonRequest(
+            @NotBlank(message = "Укажите название урока")
+            @Size(max = 200, message = "Название урока не длиннее 200 символов")
             String title,
-            @Size(max = 2000, message = "Описание не длиннее 2000 символов")
+            @Size(max = 2000, message = "Описание урока не длиннее 2000 символов")
             String description,
-            @Positive(message = "Длительность темы должна быть положительной")
+            @Positive(message = "Длительность урока должна быть положительной")
             Integer durationMinutes) {
     }
 
-    public record ReorderTopicsRequest(
-            @NotNull(message = "Передайте список тем")
-            List<Long> topicIds) {
+    public record ReorderLessonsRequest(
+            @NotNull(message = "Передайте список уроков")
+            List<Long> lessonIds) {
     }
 }

@@ -2,8 +2,8 @@ package com.infsys.curriculum.application;
 
 import com.infsys.curriculum.persistence.CourseTemplate;
 import com.infsys.curriculum.persistence.CourseTemplateRepository;
-import com.infsys.curriculum.persistence.TemplateTopic;
-import com.infsys.curriculum.persistence.TemplateTopicRepository;
+import com.infsys.curriculum.persistence.TemplateLesson;
+import com.infsys.curriculum.persistence.TemplateLessonRepository;
 import com.infsys.identity.application.TutorLock;
 import com.infsys.identity.persistence.UserAccountRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -13,6 +13,9 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.test.util.ReflectionTestUtils;
 
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
 
@@ -27,9 +30,12 @@ import static org.mockito.Mockito.when;
 class CourseTemplateServiceTest {
     private static final long TUTOR_ID = 1L;
     private static final long TEMPLATE_ID = 5L;
+    private static final Instant NOW = Instant.parse("2026-01-01T10:00:00Z");
 
     @Mock private CourseTemplateRepository templates;
-    @Mock private TemplateTopicRepository topics;
+    @Mock private TemplateLessonRepository lessons;
+    @Mock private com.infsys.curriculum.persistence.StudentCourseRepository courses;
+    @Mock private com.infsys.curriculum.persistence.StudentLessonRepository courseLessons;
     @Mock private UserAccountRepository accounts;
     @Mock private TutorLock tutorLock;
 
@@ -37,11 +43,12 @@ class CourseTemplateServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new CourseTemplateService(templates, topics, accounts, tutorLock);
+        service = new CourseTemplateService(templates, lessons, courses, courseLessons, accounts, tutorLock,
+                Clock.fixed(NOW, ZoneOffset.UTC));
     }
 
     @Test
-    void createsTemplateAndReordersTopicsWithoutPositionCollision() {
+    void createsTemplateAndReordersLessonsWithoutPositionCollision() {
         when(accounts.existsById(TUTOR_ID)).thenReturn(true);
         when(templates.saveAndFlush(any(CourseTemplate.class))).thenAnswer(inv -> {
             CourseTemplate template = inv.getArgument(0);
@@ -52,39 +59,80 @@ class CourseTemplateServiceTest {
         var created = service.createTemplate(TUTOR_ID, "Алгебра", "Базовый курс");
         assertThat(created.id()).isEqualTo(TEMPLATE_ID);
         assertThat(created.description()).isEqualTo("Базовый курс");
+        assertThat(created.lessons()).isEmpty();
 
         var template = new CourseTemplate(TUTOR_ID, "Алгебра", "Базовый курс");
         ReflectionTestUtils.setField(template, "id", TEMPLATE_ID);
-        var topic1 = topic(10L, 0, "Тема 1");
-        var topic2 = topic(11L, 1, "Тема 2");
+        var lesson1 = lesson(10L, 0, "Урок 1");
+        var lesson2 = lesson(11L, 1, "Урок 2");
 
         when(templates.findByIdAndTutorId(TEMPLATE_ID, TUTOR_ID)).thenReturn(Optional.of(template));
-        when(topics.findByTemplateIdOrderByPosition(TEMPLATE_ID)).thenReturn(List.of(topic1, topic2));
+        when(lessons.findByTemplateIdOrderByPosition(TEMPLATE_ID)).thenReturn(List.of(lesson1, lesson2));
+        when(lessons.saveAllAndFlush(any())).thenAnswer(inv -> inv.getArgument(0));
 
-        var reordered = service.reorderTopics(TUTOR_ID, TEMPLATE_ID, List.of(11L, 10L));
+        var reordered = service.reorderLessons(TUTOR_ID, TEMPLATE_ID, List.of(11L, 10L));
 
-        assertThat(reordered.topics()).extracting(CourseTemplateView.TemplateTopicView::id)
-                .containsExactly(11L, 10L);
-        assertThat(topic2.getPosition()).isZero();
-        assertThat(topic1.getPosition()).isEqualTo(1);
-        verify(topics, times(2)).saveAllAndFlush(any());
+        // Позиции плотные и без коллизии UNIQUE(template_id, position): два прохода.
+        assertThat(reordered.lessons()).extracting(l -> l.id()).containsExactly(11L, 10L);
+        assertThat(lesson2.getPosition()).isZero();
+        assertThat(lesson1.getPosition()).isEqualTo(1);
+        verify(lessons, times(2)).saveAllAndFlush(any());
     }
 
     @Test
-    void rejectsIncompleteTopicListOnReorder() {
+    void editingContentTouchesContentUpdatedAtButReorderingDoesNot() {
+        var template = new CourseTemplate(TUTOR_ID, "Алгебра");
+        ReflectionTestUtils.setField(template, "id", TEMPLATE_ID);
+        var lesson = lesson(10L, 0, "Урок 1");
+        var updatedAt = Instant.parse("2025-06-01T00:00:00Z");
+        lesson.updateContent("Урок 1", null, 60, updatedAt);
+
+        when(templates.findByIdAndTutorId(TEMPLATE_ID, TUTOR_ID)).thenReturn(Optional.of(template));
+        when(lessons.findByIdAndTemplateId(10L, TEMPLATE_ID)).thenReturn(Optional.of(lesson));
+        when(lessons.saveAndFlush(any())).thenAnswer(inv -> inv.getArgument(0));
+        when(lessons.findByTemplateIdOrderByPosition(TEMPLATE_ID)).thenReturn(List.of(lesson));
+
+        service.reorderLessons(TUTOR_ID, TEMPLATE_ID, List.of(10L));
+        assertThat(lesson.getContentUpdatedAt()).isEqualTo(updatedAt);
+
+        service.updateLesson(TUTOR_ID, TEMPLATE_ID, 10L, "Урок 1 v2", "Новое описание", 45);
+        assertThat(lesson.getContentUpdatedAt()).isEqualTo(NOW);
+        assertThat(lesson.getTitle()).isEqualTo("Урок 1 v2");
+    }
+
+    @Test
+    void archivesLessonInsteadOfDeletingIt() {
+        var template = new CourseTemplate(TUTOR_ID, "Алгебра");
+        ReflectionTestUtils.setField(template, "id", TEMPLATE_ID);
+        var lesson = lesson(10L, 0, "Урок 1");
+
+        when(templates.findByIdAndTutorId(TEMPLATE_ID, TUTOR_ID)).thenReturn(Optional.of(template));
+        when(lessons.findByIdAndTemplateId(10L, TEMPLATE_ID)).thenReturn(Optional.of(lesson));
+        when(lessons.saveAndFlush(any())).thenAnswer(inv -> inv.getArgument(0));
+        when(lessons.findByTemplateIdOrderByPosition(TEMPLATE_ID)).thenReturn(List.of(lesson));
+
+        var archived = service.archiveLesson(TUTOR_ID, TEMPLATE_ID, 10L);
+        assertThat(archived.lessons()).singleElement().satisfies(l -> assertThat(l.archived()).isTrue());
+        assertThat(lesson.isArchived()).isTrue();
+
+        var restored = service.restoreLesson(TUTOR_ID, TEMPLATE_ID, 10L);
+        assertThat(restored.lessons()).singleElement().satisfies(l -> assertThat(l.archived()).isFalse());
+    }
+
+    @Test
+    void rejectsNonPositiveDuration() {
         var template = new CourseTemplate(TUTOR_ID, "Алгебра");
         ReflectionTestUtils.setField(template, "id", TEMPLATE_ID);
         when(templates.findByIdAndTutorId(TEMPLATE_ID, TUTOR_ID)).thenReturn(Optional.of(template));
-        when(topics.findByTemplateIdOrderByPosition(TEMPLATE_ID))
-                .thenReturn(List.of(topic(10L, 0, "Тема 1"), topic(11L, 1, "Тема 2")));
 
-        assertThatThrownBy(() -> service.reorderTopics(TUTOR_ID, TEMPLATE_ID, List.of(10L)))
-                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> service.addLesson(TUTOR_ID, TEMPLATE_ID, "Урок", null, 0))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("Длительность урока должна быть положительной");
     }
 
-    private static TemplateTopic topic(long id, int pos, String title) {
-        var t = new TemplateTopic(TEMPLATE_ID, pos, title);
-        ReflectionTestUtils.setField(t, "id", id);
-        return t;
+    private static TemplateLesson lesson(long id, int position, String title) {
+        var lesson = new TemplateLesson(TEMPLATE_ID, position, title);
+        ReflectionTestUtils.setField(lesson, "id", id);
+        return lesson;
     }
 }

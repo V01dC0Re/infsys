@@ -3,7 +3,7 @@ package com.infsys.schedule.application;
 import com.infsys.common.application.ConflictException;
 import com.infsys.common.application.ResourceNotFoundException;
 import com.infsys.curriculum.application.LessonTopicSummary;
-import com.infsys.curriculum.application.LessonTopicsQueryService;
+import com.infsys.curriculum.application.StudentCourseService;
 import com.infsys.identity.application.TutorLock;
 import com.infsys.identity.persistence.UserAccount;
 import com.infsys.identity.persistence.UserAccountRepository;
@@ -46,7 +46,7 @@ class LessonApplicationServiceTest {
     @Mock private LessonRepository lessons;
     @Mock private LessonCancellation lessonCancellation;
     @Mock private StudentService studentService;
-    @Mock private LessonTopicsQueryService topicsQueryService;
+    @Mock private StudentCourseService courseService;
 
     private LessonApplicationService service;
     private UserAccount tutor;
@@ -60,7 +60,7 @@ class LessonApplicationServiceTest {
         var tutorLock = new TutorLock(accounts);
         var scheduleService = new ScheduleService(accounts, lessons, tutorLock, "Europe/Moscow");
         service = new LessonApplicationService(scheduleService, lessons, lessonCancellation,
-                studentService, topicsQueryService);
+                studentService, courseService);
         tutor = new UserAccount("tutor@example.test", "hash");
         ReflectionTestUtils.setField(tutor, "id", TUTOR_ID);
         tutor.setBufferMinutes(5);
@@ -78,7 +78,7 @@ class LessonApplicationServiceTest {
         when(studentService.findMapByIds(eq(TUTOR_ID), anyCollection()))
                 .thenReturn(Map.of(STUDENT_ID, new StudentSummary(STUDENT_ID, "Анна", null, null)));
         var topic = new LessonTopicSummary(50L, "Линейные уравнения", 0, (short) 0, false);
-        when(topicsQueryService.findTopicsByLessonIds(List.of(101L)))
+        when(courseService.findTopicsByClassIds(List.of(101L)))
                 .thenReturn(Map.of(101L, List.of(topic)));
 
         var defaultCalendar = service.getCalendar(TUTOR_ID, from, to, false);
@@ -87,7 +87,7 @@ class LessonApplicationServiceTest {
         assertThat(defaultCalendar.lessons().get(0).studentName()).isEqualTo("Анна");
         assertThat(defaultCalendar.lessons().get(0).topics()).containsExactly(topic);
 
-        when(topicsQueryService.findTopicsByLessonIds(List.of(101L, 102L)))
+        when(courseService.findTopicsByClassIds(List.of(101L, 102L)))
                 .thenReturn(Map.of(101L, List.of(topic)));
         var withCancelled = service.getCalendar(TUTOR_ID, from, to, true);
         assertThat(withCancelled.lessons()).hasSize(2);
@@ -162,7 +162,7 @@ class LessonApplicationServiceTest {
         when(studentService.requireOwned(TUTOR_ID, STUDENT_ID))
                 .thenReturn(new StudentSummary(STUDENT_ID, "Анна", null, null));
         var topic = new LessonTopicSummary(50L, "Линейные уравнения", 0, (short) 0, false);
-        when(topicsQueryService.findTopicsForLesson(101L)).thenReturn(List.of(topic));
+        when(courseService.findTopicsForClass(101L)).thenReturn(List.of(topic));
 
         var result = service.rescheduleLesson(TUTOR_ID, 101L, 0, newStart, newEnd);
 
@@ -202,7 +202,7 @@ class LessonApplicationServiceTest {
                 .thenReturn(Optional.of(cancelled));
         when(studentService.requireOwned(TUTOR_ID, STUDENT_ID))
                 .thenReturn(new StudentSummary(STUDENT_ID, "Анна", null, null));
-        when(topicsQueryService.findTopicsForLesson(101L)).thenReturn(List.of());
+        when(courseService.findTopicsForClass(101L)).thenReturn(List.of());
 
         var result = service.cancelLesson(TUTOR_ID, 101L, 0);
 
@@ -227,7 +227,7 @@ class LessonApplicationServiceTest {
         });
         when(studentService.requireOwned(TUTOR_ID, STUDENT_ID))
                 .thenReturn(new StudentSummary(STUDENT_ID, "Анна", null, null));
-        when(topicsQueryService.findTopicsForLesson(101L)).thenReturn(List.of());
+        when(courseService.findTopicsForClass(101L)).thenReturn(List.of());
 
         var completed = service.completeLesson(TUTOR_ID, 101L, 0);
         assertThat(completed.status()).isEqualTo(LessonStatus.COMPLETED);

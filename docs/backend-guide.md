@@ -13,14 +13,14 @@
 GET /api/v1/schedule/slots?from=...&to=...&durationMinutes=60&excludeLessonId=123
 ```
 
-**Этап 2 — жизненный цикл урока, ученики, шаблоны курсов, учебные планы:**
+**Этап 2 — жизненный цикл урока, ученики, шаблоны курсов, курсы учеников:**
 
 | Группа | Эндпоинты |
 | --- | --- |
 | Расписание | `GET /lessons`, `POST /lessons`, `POST /lessons/{id}/reschedule`, `/cancel`, `/complete`, `PUT /lessons/{id}/topics` |
 | Ученики | `GET/POST /students`, `GET/PUT/DELETE /students/{id}` |
-| Шаблоны курсов | `GET/POST /templates`, `GET/PUT/DELETE /templates/{id}`, темы и `/topics/order` |
-| Учебные планы | `GET/POST /students/{id}/plans`, `PATCH/DELETE /plans/{id}`, темы плана, `/assign`, `/pair`, `/items/order` |
+| Шаблоны курсов | `GET/POST /templates`, `GET/PUT/DELETE /templates/{id}`, уроки `/lessons`, `/lessons/order`, `/lessons/{id}/restore` (DELETE урока — архивация) |
+| Курсы учеников | `GET/POST /students/{id}/courses`, `PATCH/DELETE /courses/{id}`, `/courses/{id}/reset`, уроки курса `/lessons`, `/lessons/order`, `/lessons/{id}/complete`, `/view`, `/reset`, `/detach`, `/priority`, `/assign`, `/pair`, `/lessons/from-template` |
 
 Что пока **не** реализовано: загрузка материалов, сцена доски (только поля `board_url`),
 аутентификация (демо-режим с фиксированным преподавателем).
@@ -46,7 +46,7 @@ com.infsys
 ├── identity/                     учётные записи
 ├── students/                     профили учеников
 ├── schedule/                     расписание ← здесь рабочая логика
-├── curriculum/                   шаблоны курсов и учебные планы
+├── curriculum/                   шаблоны курсов и курсы учеников
 ├── materials/                    метаданные файлов
 └── workspace/                    сцена доски
 ```
@@ -126,15 +126,15 @@ com.infsys
 | `identity` | `UserAccount`, `RefreshSession` |
 | `students` | `StudentProfile` |
 | `schedule` | `RecurringRule`, `Lesson` |
-| `curriculum` | `CourseTemplate`, `TemplateTopic`, `StudyPlan`, `PlanItem` |
-| `materials` | `Material`, `LessonMaterial`, `PlanItemMaterial` |
+| `curriculum` | `CourseTemplate`, `TemplateLesson`, `StudentCourse`, `StudentLesson`, `HiddenTemplateLesson` |
+| `materials` | `Material`, `LessonMaterial`, `StudentLessonMaterial` |
 | `workspace` | `BoardScene` |
 
 Особенности маппинга:
 
 - Внешние ключи хранятся **как `long`/`Long`**, без `@ManyToOne`. Нет ленивой загрузки,
   нет N+1, модули не тянут друг друга. Связи явные, через репозитории.
-- `@EmbeddedId` в `LessonMaterial` и `PlanItemMaterial` — составные первичные ключи.
+- `@EmbeddedId` в `LessonMaterial` и `StudentLessonMaterial` — составные первичные ключи.
 - `BoardScene` — `lessonId` служит `@Id`; `jsonb` отображается в `JsonNode`
   через `@JdbcTypeCode(SqlTypes.JSON)`.
 - `@Version` у `Lesson` и `BoardScene` — защита от параллельной перезаписи.
@@ -165,12 +165,38 @@ Security закрыл бы API сгенерированным паролем. П
 | `db/migration/V1__init_schema.sql` | 13 таблиц, FK, CHECK, UNIQUE, индексы |
 | `db/migration/V2__functions_and_triggers.sql` | Триггер пересечений и функция отмены |
 | `db/migration/V3__add_student_board_and_plan_metadata.sql` | `student_profiles.board_url`, `course_templates.description`, `study_plans.title` |
+| `db/migration/V4__lesson_overlap_sqlstate.sql` | Отдельный SQLSTATE `PZ001` для конфликта слотов |
+| `db/migration/V5__compact_cancelled_lesson_topics.sql` | Плотные `lesson_position` при переносе тем |
+| `db/migration/V6__course_inheritance.sql` | Модель «своя структура, живой контент»: `template_lessons`, `student_courses`, `student_lessons`, `hidden_template_lessons` |
+
+**Модель курса ученика** — `docs/course-inheritance.md`. Коротко: структура копируется один раз
+(уроки курса — ссылки на уроки шаблона), контент читается из шаблона с наложением разреженного
+оверлея ученика, прохождение замораживает контент снимком. Оверлей и снимок — обычные
+native-колонки (`override_*`, `snapshot_*`), `NULL` означает «не переопределено».
+
+Каскад чтения живёт в доменном классе `curriculum/domain/LessonContentResolver`:
+`снимок → оверлей → шаблон → default`. Запись — в `curriculum/application/StudentCourseService`.
+
+**Запись в оверлей пофайловая** (§4.3): `PUT /courses/{id}/lessons/{lessonId}` и
+`PATCH /courses/{id}` принимают только изменённые поля. `null`/отсутствие поля —
+«не трогаем, продолжает наследоваться»; `""` — «переопределено пустым».
+Поэтому правка длительности не замораживает заголовок и описание.
+
+`DELETE /templates/{id}` не падает у шаблона с назначенными курсами: перед удалением
+итоговый контент материализуется в оверлеи курсов и запланированных уроков
+(пройденные уроки уже заморожены снимком). Свой курс (без шаблона) правится и
+переименовывается как обычно; сброс к шаблону для него запрещён — наследовать неоткуда.
+
+**Бейдж «обновлено преподавателем»** (§7) — `content_updated_at` урока шаблона позже
+`last_viewed_at` урока курса. Отметка просмотра ставится при добавлении урока в курс
+и при `POST /courses/{id}/lessons/{lessonId}/view`, поэтому бейдж не горит у только что
+назначенных уроков и у пройденных (у них контент заморожен снимком).
 
 **Триггер `check_lesson_overlap`** — не даёт двум активным урокам пересечься
 с учётом буфера. Работает на `INSERT` и `UPDATE` полей `tutor_id`, `start_at`, `end_at`, `status`.
 
-**Функция `cancel_lesson_and_reassign`** — отменяет урок и сдвигает его незавершённые темы
-на следующие уроки. Блокирует строку преподавателя (`FOR UPDATE`), поэтому операции
+**Функция `cancel_lesson_and_reassign`** — отменяет урок и сдвигает его незавершённые уроки курса
+на следующие занятия (V6 пересоздаёт её под новые имена таблиц). Блокирует строку преподавателя (`FOR UPDATE`), поэтому операции
 одного преподавателя сериализуются. Повторная отмена ничего не ломает.
 
 ## Конфигурация
@@ -196,10 +222,11 @@ Security закрыл бы API сгенерированным паролем. П
 | `SlotFinderServiceTest` | `excludeLessonId`, отменённые уроки, расширение диапазона на буфер | нет |
 | `LessonApplicationServiceTest` | Создание/перенос/отмена/завершение урока, конфликты версий | нет |
 | `StudentServiceTest` | CRUD учеников, проверка владельца, валидация `boardUrl` | нет |
-| `CourseTemplateServiceTest`, `StudyPlanServiceTest` | Шаблоны, темы, планы, переупорядочивание | нет |
+| `CourseTemplateServiceTest` | Шаблоны, уроки шаблона, архивация, переупорядочивание, `content_updated_at` | нет |
 | `LessonControllerWebTest`, `CurriculumAndStudentWebTest` | HTTP-контракты и коды ошибок | нет |
 | `PersistenceTest` | Маппинги, сохранение/чтение, вызов функции отмены | да |
-| `ScheduleIntegrationTest`, `CurriculumIntegrationTest` | Сквозные сценарии с реальной схемой | да |
+| `ScheduleIntegrationTest`, `CurriculumIntegrationTest` | Сквозные сценарии с реальной схемой; наследование по каждому полю, оверлеи (включая «переопределено пустым»), снимки, скрытие и отвязка уроков | да |
+| `CourseInheritanceMigrationTest` | Перенос существующих данных миграцией V6: свой `description` при совпавшем заголовке сохраняется, фиктивных переопределений нет | да |
 
 `PersistenceTest` и `*IntegrationTest` пропускаются, если не задана переменная `PERSISTENCE_TEST_DB_URL`.
 Запуск на отдельной базе:

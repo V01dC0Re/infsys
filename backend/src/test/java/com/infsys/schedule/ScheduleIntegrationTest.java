@@ -2,15 +2,16 @@ package com.infsys.schedule;
 
 import com.infsys.common.application.ConflictException;
 import com.infsys.curriculum.application.LessonTopicSummary;
-import com.infsys.curriculum.application.LessonTopicsQueryService;
-import com.infsys.curriculum.persistence.PlanItem;
-import com.infsys.curriculum.persistence.PlanItemRepository;
-import com.infsys.curriculum.persistence.StudyPlan;
-import com.infsys.curriculum.persistence.StudyPlanRepository;
+import com.infsys.curriculum.application.StudentCourseService;
+import com.infsys.curriculum.persistence.StudentCourse;
+import com.infsys.curriculum.persistence.StudentCourseRepository;
+import com.infsys.curriculum.persistence.StudentLesson;
+import com.infsys.curriculum.persistence.StudentLessonRepository;
 import com.infsys.identity.application.TutorLock;
 import com.infsys.identity.persistence.UserAccount;
 import com.infsys.identity.persistence.UserAccountRepository;
 import com.infsys.schedule.application.LessonApplicationService;
+import com.infsys.schedule.application.LessonSummaryQueryService;
 import com.infsys.schedule.application.ScheduleService;
 import com.infsys.schedule.domain.LessonStatus;
 import com.infsys.schedule.persistence.Lesson;
@@ -25,6 +26,7 @@ import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.jdbc.AutoConfigureTestDatabase;
 import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
+import com.infsys.common.config.ClockConfig;
 import org.springframework.context.annotation.Import;
 import org.springframework.orm.jpa.JpaSystemException;
 
@@ -49,15 +51,17 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
         LessonApplicationService.class,
         LessonCancellation.class,
         StudentService.class,
-        LessonTopicsQueryService.class
+        StudentCourseService.class,
+        LessonSummaryQueryService.class,
+        ClockConfig.class
 })
 class ScheduleIntegrationTest {
 
     @Autowired private EntityManager entityManager;
     @Autowired private UserAccountRepository accounts;
     @Autowired private StudentProfileRepository students;
-    @Autowired private StudyPlanRepository plans;
-    @Autowired private PlanItemRepository planItems;
+    @Autowired private StudentCourseRepository courses;
+    @Autowired private StudentLessonRepository courseLessons;
     @Autowired private LessonRepository lessonRepository;
     @Autowired private LessonApplicationService lessonService;
 
@@ -65,7 +69,9 @@ class ScheduleIntegrationTest {
     void executesFullLessonLifecycleAndCascadesTopicsAgainstPostgres() {
         var tutorId = accounts.save(new UserAccount(UUID.randomUUID() + "@example.test", "hash")).getId();
         var studentId = students.save(new StudentProfile(tutorId, "Анна")).getId();
-        var planId = plans.save(new StudyPlan(studentId, null)).getId();
+        var ownCourse = new StudentCourse(studentId, null);
+        ownCourse.overrideTitle("Свой курс");
+        var courseId = courses.save(ownCourse).getId();
 
         var day1 = Instant.now().truncatedTo(ChronoUnit.MINUTES).plus(1, ChronoUnit.DAYS);
         var day2 = day1.plus(1, ChronoUnit.DAYS);
@@ -73,9 +79,10 @@ class ScheduleIntegrationTest {
         var first = lessonService.createLesson(tutorId, studentId, day1, day1.plus(1, ChronoUnit.HOURS));
         var second = lessonService.createLesson(tutorId, studentId, day2, day2.plus(1, ChronoUnit.HOURS));
 
-        var item1 = new PlanItem(planId, null, 0, "Тема 1");
+        // Свой урок курса: без ссылки на шаблон, контент в оверлее.
+        var item1 = new StudentLesson(courseId, null, 0, "Тема 1");
         item1.assignToLesson(first.id(), (short) 0);
-        planItems.save(item1);
+        courseLessons.save(item1);
         entityManager.flush();
         entityManager.clear();
 

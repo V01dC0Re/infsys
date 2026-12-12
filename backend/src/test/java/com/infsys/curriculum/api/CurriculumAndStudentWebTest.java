@@ -6,8 +6,9 @@ import com.infsys.common.config.SecurityConfig;
 import com.infsys.curriculum.application.CourseTemplateService;
 import com.infsys.curriculum.application.CourseTemplateView;
 import com.infsys.curriculum.application.LessonTopicSummary;
-import com.infsys.curriculum.application.StudyPlanService;
-import com.infsys.curriculum.application.StudyPlanView;
+import com.infsys.curriculum.application.StudentCourseService;
+import com.infsys.curriculum.application.StudentCourseView;
+import com.infsys.curriculum.domain.TopicPriority;
 import com.infsys.identity.application.TutorContext;
 import com.infsys.students.api.StudentController;
 import com.infsys.students.application.StudentService;
@@ -33,7 +34,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @WebMvcTest(controllers = {
         StudentController.class,
         CourseTemplateController.class,
-        StudyPlanController.class
+        StudentCourseController.class
 })
 @Import({ApiExceptionHandler.class, SecurityConfig.class})
 class CurriculumAndStudentWebTest {
@@ -41,7 +42,7 @@ class CurriculumAndStudentWebTest {
     @Autowired private MockMvc mockMvc;
     @MockBean private StudentService studentService;
     @MockBean private CourseTemplateService templateService;
-    @MockBean private StudyPlanService studyPlanService;
+    @MockBean private StudentCourseService courseService;
     @MockBean private TutorContext tutorContext;
 
     @Test
@@ -70,7 +71,7 @@ class CurriculumAndStudentWebTest {
     }
 
     @Test
-    void templatesAndLessonTopicAssignmentContractsWork() throws Exception {
+    void templatesAndCourseContractsWork() throws Exception {
         when(tutorContext.tutorId()).thenReturn(1L);
         when(templateService.createTemplate(1L, "Алгебра", "Курс"))
                 .thenReturn(new CourseTemplateView(3L, "Алгебра", "Курс", List.of()));
@@ -81,33 +82,71 @@ class CurriculumAndStudentWebTest {
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.id").value(3));
 
-        when(studyPlanService.createPlan(1L, 5L, 3L, null))
-                .thenReturn(new StudyPlanView(8L, 5L, 3L, "Алгебра", List.of()));
+        when(templateService.archiveLesson(1L, 3L, 20L))
+                .thenReturn(new CourseTemplateView(3L, "Алгебра", "Курс", List.of(
+                        new CourseTemplateView.TemplateLessonView(
+                                20L, 0, "Тема 1", null, 60, true, null))));
 
-        mockMvc.perform(post("/api/v1/students/5/plans")
+        mockMvc.perform(delete("/api/v1/templates/3/lessons/20"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.lessons[0].archived").value(true));
+
+        when(courseService.createCourse(1L, 5L, 3L, null))
+                .thenReturn(course(8L, "Алгебра", false));
+
+        mockMvc.perform(post("/api/v1/students/5/courses")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"templateId\": 3}"))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.title").value("Алгебра"));
 
-        when(studyPlanService.assignLessonTopics(eq(1L), eq(10L), eq(List.of(100L, 101L))))
+        // Итоговый контент приходит с признаками переопределения/прохождения
+        when(courseService.updateLessonContent(eq(1L), eq(8L), eq(100L), eq("Своё"), eq("Описание"), eq(90)))
+                .thenReturn(course(8L, "Алгебра", true));
+
+        mockMvc.perform(put("/api/v1/courses/8/lessons/100")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"title\": \"Своё\", \"description\": \"Описание\", \"durationMinutes\": 90}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.lessons[0].titleOverridden").value(true))
+                .andExpect(jsonPath("$.lessons[0].title").value("Своё"));
+
+        // Прохождение урока
+        when(courseService.completeLesson(1L, 8L, 100L)).thenReturn(course(8L, "Алгебра", true));
+
+        mockMvc.perform(post("/api/v1/courses/8/lessons/100/complete"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.lessons[0].completed").value(true));
+
+        // Удаление пройденного урока без подтверждения — конфликт
+        when(courseService.assignClassTopics(eq(1L), eq(10L), eq(List.of(100L, 101L))))
                 .thenReturn(List.of(
                         new LessonTopicSummary(100L, "Тема 1", 0, (short) 0, false),
                         new LessonTopicSummary(101L, "Тема 2", 1, (short) 1, false)));
 
         mockMvc.perform(put("/api/v1/lessons/10/topics")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"itemIds\": [100, 101]}"))
+                        .content("{\"lessonIds\": [100, 101]}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.topics.length()").value(2));
 
-        when(studyPlanService.assignLessonTopics(eq(1L), eq(10L), eq(List.of(100L, 200L))))
-                .thenThrow(new ConflictException("PLAN_MISMATCH", "Разные планы"));
+        when(courseService.assignClassTopics(eq(1L), eq(10L), eq(List.of(100L, 200L))))
+                .thenThrow(new ConflictException("COURSE_MISMATCH", "Разные курсы"));
 
         mockMvc.perform(put("/api/v1/lessons/10/topics")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"itemIds\": [100, 200]}"))
+                        .content("{\"lessonIds\": [100, 200]}"))
                 .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.code").value("PLAN_MISMATCH"));
+                .andExpect(jsonPath("$.code").value("COURSE_MISMATCH"));
+    }
+
+    private static StudentCourseView course(long id, String title, boolean overridden) {
+        return new StudentCourseView(
+                id, 5L, 3L, title, null, overridden, false,
+                List.of(new StudentCourseView.StudentLessonView(
+                        100L, id, 20L, 0, overridden ? "Своё" : title, null, 90,
+                        overridden, false, false,
+                        overridden, false, false, TopicPriority.STANDARD, null, null, (short) 0, null)),
+                List.of());
     }
 }

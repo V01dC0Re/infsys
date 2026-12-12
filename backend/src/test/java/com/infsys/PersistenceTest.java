@@ -39,12 +39,12 @@ class PersistenceTest {
     @Autowired private RecurringRuleRepository rules;
     @Autowired private LessonRepository lessons;
     @Autowired private CourseTemplateRepository templates;
-    @Autowired private TemplateTopicRepository topics;
-    @Autowired private StudyPlanRepository plans;
-    @Autowired private PlanItemRepository items;
+    @Autowired private TemplateLessonRepository templateLessons;
+    @Autowired private StudentCourseRepository courses;
+    @Autowired private StudentLessonRepository courseLessons;
     @Autowired private MaterialRepository materials;
     @Autowired private LessonMaterialRepository lessonMaterials;
-    @Autowired private PlanItemMaterialRepository itemMaterials;
+    @Autowired private StudentLessonMaterialRepository lessonTopicMaterials;
     @Autowired private BoardSceneRepository scenes;
     @Autowired private RefreshSessionRepository sessions;
     @Autowired private LessonCancellation cancellation;
@@ -68,16 +68,16 @@ class PersistenceTest {
                 start.plus(25, ChronoUnit.HOURS))).getId();
 
         long templateId = templates.save(new CourseTemplate(tutorId, "Course")).getId();
-        long topicId = topics.save(new TemplateTopic(templateId, 0, "Topic")).getId();
-        long planId = plans.save(new StudyPlan(studentId, templateId)).getId();
-        PlanItem item = new PlanItem(planId, topicId, 0, "Topic");
-        item.assignToLesson(firstLessonId, (short) 0);
-        long itemId = items.save(item).getId();
+        long templateLessonId = templateLessons.save(new TemplateLesson(templateId, 0, "Topic")).getId();
+        long courseId = courses.save(new StudentCourse(studentId, templateId)).getId();
+        StudentLesson courseLesson = new StudentLesson(courseId, templateLessonId, 0, null);
+        courseLesson.assignToLesson(firstLessonId, (short) 0);
+        long courseLessonId = courseLessons.save(courseLesson).getId();
 
         long materialId = materials.save(new Material(tutorId, "doc.txt", UUID.randomUUID().toString(),
                 "text/plain", 12)).getId();
         lessonMaterials.save(new LessonMaterial(firstLessonId, materialId));
-        itemMaterials.save(new PlanItemMaterial(itemId, materialId));
+        lessonTopicMaterials.save(new StudentLessonMaterial(courseLessonId, materialId));
         var sceneData = JsonNodeFactory.instance.objectNode().put("title", "Board");
         scenes.save(new BoardScene(firstLessonId, sceneData));
         UUID family = UUID.randomUUID();
@@ -94,8 +94,9 @@ class PersistenceTest {
         assertThat(materials.sumSizeBytesByOwnerId(tutorId)).isEqualTo(12);
         assertThat(lessonMaterials.findByIdLessonId(firstLessonId)).extracting(LessonMaterial::getId)
                 .containsExactly(new LessonMaterial.Key(firstLessonId, materialId));
-        assertThat(itemMaterials.findByIdPlanItemId(itemId)).extracting(PlanItemMaterial::getId)
-                .containsExactly(new PlanItemMaterial.Key(itemId, materialId));
+        assertThat(lessonTopicMaterials.findByIdStudentLessonId(courseLessonId))
+                .extracting(StudentLessonMaterial::getId)
+                .containsExactly(new StudentLessonMaterial.Key(courseLessonId, materialId));
         assertThat(scenes.findById(firstLessonId).orElseThrow().getSceneData()).isEqualTo(sceneData);
         assertThat(sessions.findByTokenHash(tokenHash).orElseThrow().getFamily()).isEqualTo(family);
 
@@ -104,7 +105,8 @@ class PersistenceTest {
         Lesson cancelled = lessons.findById(firstLessonId).orElseThrow();
         assertThat(cancelled.getStatus()).isEqualTo(LessonStatus.CANCELLED);
         assertThat(cancelled.getVersion()).isEqualTo(1);
-        assertThat(items.findByLessonIdOrderByLessonPosition(nextLessonId)).extracting(PlanItem::getId)
-                .containsExactly(itemId);
+        assertThat(courseLessons.findByLessonIdOrderByLessonPosition(nextLessonId))
+                .extracting(StudentLesson::getId)
+                .containsExactly(courseLessonId);
     }
 }
