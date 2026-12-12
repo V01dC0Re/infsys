@@ -1,21 +1,28 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import {
-  addPlanItem,
-  assignPlanItemToLesson,
+  addOwnCourseLesson,
+  addTemplateLessonsToCourse,
+  assignCourseLessonToClass,
+  completeCourseLesson,
   createStudent,
-  createStudyPlan,
-  deletePlanItem,
+  createStudentCourse,
+  deleteCourseLesson,
   deleteStudent,
-  deleteStudyPlan,
+  deleteStudentCourse,
+  detachCourseLesson,
+  markCourseLessonViewed,
   fetchStudentCurriculum,
   fetchStudents,
   fetchTemplates,
-  pairPlanItemsOnLesson,
-  reorderPlanItems,
-  updatePlanItem,
+  pairCourseLessonsOnClass,
+  reorderCourseLessons,
+  resetCourseLesson,
+  resetStudentCourse,
+  updateCourseLesson,
+  updateCourseLessonPriority,
   updateStudent,
-  updateStudyPlan,
+  updateStudentCourse,
 } from '../api/client'
 import AppHeader from '../components/AppHeader'
 import { formatShortDateTime, TOPIC_PRIORITY_META } from '../utils/dateTime'
@@ -36,16 +43,16 @@ export default function StudentsPage() {
     routeStudentId ? Number(routeStudentId) : null,
   )
 
-  const [curriculum, setCurriculum] = useState({ plans: [], upcomingLessons: [] })
+  const [curriculum, setCurriculum] = useState({ courses: [], upcomingLessons: [] })
   const [curriculumStudentId, setCurriculumStudentId] = useState(null)
-  const [activePlanId, setActivePlanId] = useState(null)
+  const [activeCourseId, setActiveCourseId] = useState(null)
 
   const curriculumRequestId = useRef(0)
   const selectedStudentIdRef = useRef(selectedStudentId)
   selectedStudentIdRef.current = selectedStudentId
 
   const [loadingList, setLoadingList] = useState(true)
-  const [loadingPlan, setLoadingPlan] = useState(false)
+  const [loadingCourse, setLoadingCourse] = useState(false)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
 
@@ -63,27 +70,32 @@ export default function StudentsPage() {
   const [editBoardUrl, setEditBoardUrl] = useState('')
   const [editNotes, setEditNotes] = useState('')
 
-  // Создание учебного плана
-  const [creatingPlan, setCreatingPlan] = useState(false)
-  const [newPlanTemplateId, setNewPlanTemplateId] = useState('')
-  const [newPlanTitle, setNewPlanTitle] = useState('')
+  // Создание курса
+  const [creatingCourse, setCreatingCourse] = useState(false)
+  const [newCourseTemplateId, setNewCourseTemplateId] = useState('')
+  const [newCourseTitle, setNewCourseTitle] = useState('')
 
-  // Переименование плана
-  const [renamingPlan, setRenamingPlan] = useState(false)
-  const [editPlanTitle, setEditPlanTitle] = useState('')
+  // Переименование курса (переопределение контента курса)
+  const [renamingCourse, setRenamingCourse] = useState(false)
+  const [editCourseTitle, setEditCourseTitle] = useState('')
 
-  // Добавление и редактирование темы плана
-  const [newItemTitle, setNewItemTitle] = useState('')
-  const [newItemPriority, setNewItemPriority] = useState('STANDARD')
-  const [newItemDescription, setNewItemDescription] = useState('')
+  // Добавление и правка урока курса
+  const [newLessonTitle, setNewLessonTitle] = useState('')
+  const [newLessonPriority, setNewLessonPriority] = useState('STANDARD')
+  const [newLessonDescription, setNewLessonDescription] = useState('')
+  const [newLessonDuration, setNewLessonDuration] = useState('')
 
-  const [editingItemId, setEditingItemId] = useState(null)
-  const [editItemTitle, setEditItemTitle] = useState('')
-  const [editItemPriority, setEditItemPriority] = useState('STANDARD')
-  const [editItemDescription, setEditItemDescription] = useState('')
+  const [editingLessonId, setEditingLessonId] = useState(null)
+  const [editLessonTitle, setEditLessonTitle] = useState('')
+  const [editLessonDescription, setEditLessonDescription] = useState('')
+  const [editLessonDuration, setEditLessonDuration] = useState('')
+  const [editLessonOriginal, setEditLessonOriginal] = useState(null)
 
-  // Выбранный урок для назначения у каждой темы (itemId -> lessonId)
-  const [lessonSelections, setLessonSelections] = useState({})
+  // Выбранное занятие для привязки у каждого урока (lessonId -> classId)
+  const [classSelections, setClassSelections] = useState({})
+
+  // Куда вставить новые уроки шаблона: пусто — в конец курса (§4.9)
+  const [insertBeforeId, setInsertBeforeId] = useState('')
 
   useEffect(() => {
     if (!routeStudentId) {
@@ -113,80 +125,92 @@ export default function StudentsPage() {
       .finally(() => setLoadingList(false))
   }, [navigate])
 
-  const loadCurriculum = useCallback(async (studentId, preferPlanId = null) => {
+  const loadCurriculum = useCallback(async (studentId, preferCourseId = null) => {
     const requestId = ++curriculumRequestId.current
     if (!studentId) {
-      setCurriculum({ plans: [], upcomingLessons: [] })
+      setCurriculum({ courses: [], upcomingLessons: [] })
       setCurriculumStudentId(null)
-      setActivePlanId(null)
-      setLessonSelections({})
+      setActiveCourseId(null)
+      setClassSelections({})
       return
     }
-    setLoadingPlan(true)
+    setLoadingCourse(true)
     setError('')
     try {
       const res = await fetchStudentCurriculum(studentId)
       if (requestId !== curriculumRequestId.current) {
         return
       }
-      const plans = res.plans || []
+      const courses = res.courses || []
       const upcomingLessons = res.upcomingLessons || []
-      setCurriculum({ plans, upcomingLessons })
+      setCurriculum({ courses, upcomingLessons })
       setCurriculumStudentId(studentId)
-      setActivePlanId((prev) => {
-        const target = preferPlanId ?? prev
-        if (target && plans.some((p) => p.id === target)) return target
-        return plans[0]?.id ?? null
+      setActiveCourseId((prev) => {
+        const target = preferCourseId ?? prev
+        if (target && courses.some((c) => c.id === target)) return target
+        return courses[0]?.id ?? null
       })
       if (upcomingLessons.length > 0) {
         const upcomingIds = new Set(upcomingLessons.map((lesson) => String(lesson.id)))
-        const defaultLessonId = String(upcomingLessons[0].id)
-        setLessonSelections((prev) => {
+        const defaultClassId = String(upcomingLessons[0].id)
+        setClassSelections((prev) => {
           const next = {}
-          for (const plan of plans) {
-            for (const item of plan.items) {
-              const previous = prev[item.id]
-              next[item.id] = previous && upcomingIds.has(previous) ? previous : defaultLessonId
+          for (const course of courses) {
+            for (const lesson of course.lessons) {
+              const previous = prev[lesson.id]
+              next[lesson.id] = previous && upcomingIds.has(previous) ? previous : defaultClassId
             }
           }
           return next
         })
       } else {
-        setLessonSelections({})
+        setClassSelections({})
       }
     } catch (err) {
       if (requestId !== curriculumRequestId.current) {
         return
       }
       setError(err.message)
-      setCurriculum({ plans: [], upcomingLessons: [] })
+      setCurriculum({ courses: [], upcomingLessons: [] })
       setCurriculumStudentId(null)
-      setActivePlanId(null)
-      setLessonSelections({})
+      setActiveCourseId(null)
+      setClassSelections({})
     } finally {
       if (requestId === curriculumRequestId.current) {
-        setLoadingPlan(false)
+        setLoadingCourse(false)
       }
     }
   }, [])
 
   useEffect(() => {
     setEditingStudent(false)
-    setCreatingPlan(false)
-    setRenamingPlan(false)
-    setEditingItemId(null)
+    setCreatingCourse(false)
+    setRenamingCourse(false)
+    setEditingLessonId(null)
     loadCurriculum(selectedStudentId)
   }, [selectedStudentId, loadCurriculum])
 
   const selectedStudent = students.find((s) => s.id === selectedStudentId) || null
   const currentCurriculum = curriculumStudentId === selectedStudentId ? curriculum : null
-  const activePlan = currentCurriculum?.plans.find((p) => p.id === activePlanId) || null
+  const activeCourse = currentCurriculum?.courses.find((c) => c.id === activeCourseId) || null
 
-  const replacePlanInState = (updatedPlan) => {
+  const replaceCourseInState = (updatedCourse) => {
     setCurriculum((prev) => ({
       ...prev,
-      plans: prev.plans.map((p) => (p.id === updatedPlan.id ? updatedPlan : p)),
+      courses: prev.courses.map((c) => (c.id === updatedCourse.id ? updatedCourse : c)),
     }))
+  }
+
+  const run = async (task) => {
+    setSaving(true)
+    setError('')
+    try {
+      await task()
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      setSaving(false)
+    }
   }
 
   const handleSelectStudent = (id) => {
@@ -194,12 +218,12 @@ export default function StudentsPage() {
     navigate(`/students/${id}`, { replace: true })
   }
 
+  // ---------- Ученик ----------
+
   const handleCreateStudent = async (event) => {
     event.preventDefault()
     if (!newFirstName.trim()) return
-    setSaving(true)
-    setError('')
-    try {
+    await run(async () => {
       const created = await createStudent({
         firstName: newFirstName.trim(),
         lastName: newLastName.trim() || null,
@@ -213,11 +237,7 @@ export default function StudentsPage() {
       setNewNotes('')
       setCreatingStudent(false)
       handleSelectStudent(created.id)
-    } catch (err) {
-      setError(err.message)
-    } finally {
-      setSaving(false)
-    }
+    })
   }
 
   const startEditStudent = () => {
@@ -232,9 +252,7 @@ export default function StudentsPage() {
   const handleUpdateStudent = async (event) => {
     event.preventDefault()
     if (!selectedStudent || !editFirstName.trim()) return
-    setSaving(true)
-    setError('')
-    try {
+    await run(async () => {
       const updated = await updateStudent(selectedStudent.id, {
         firstName: editFirstName.trim(),
         lastName: editLastName.trim() || null,
@@ -243,19 +261,13 @@ export default function StudentsPage() {
       })
       setStudents((prev) => prev.map((s) => (s.id === updated.id ? updated : s)))
       setEditingStudent(false)
-    } catch (err) {
-      setError(err.message)
-    } finally {
-      setSaving(false)
-    }
+    })
   }
 
   const handleDeleteStudent = async () => {
     if (!selectedStudent) return
     const deletedId = selectedStudent.id
-    setSaving(true)
-    setError('')
-    try {
+    await run(async () => {
       await deleteStudent(deletedId)
       const remaining = students.filter((s) => s.id !== deletedId)
       setStudents(remaining)
@@ -265,213 +277,237 @@ export default function StudentsPage() {
       const nextId = remaining[0]?.id ?? null
       setSelectedStudentId(nextId)
       navigate(nextId ? `/students/${nextId}` : '/students', { replace: true })
-    } catch (err) {
-      setError(err.message)
-    } finally {
-      setSaving(false)
-    }
+    })
   }
 
-  const handleCreatePlan = async (event) => {
+  // ---------- Курс ----------
+
+  const handleCreateCourse = async (event) => {
     event.preventDefault()
     if (!selectedStudent) return
     const studentId = selectedStudent.id
-    setSaving(true)
-    setError('')
-    try {
-      const created = await createStudyPlan(studentId, {
-        templateId: newPlanTemplateId ? Number(newPlanTemplateId) : null,
-        title: newPlanTitle.trim() || null,
+    const templateId = newCourseTemplateId ? Number(newCourseTemplateId) : null
+    if (!templateId && !newCourseTitle.trim()) {
+      setError('Укажите название курса или выберите шаблон')
+      return
+    }
+    await run(async () => {
+      const created = await createStudentCourse(studentId, {
+        templateId,
+        title: newCourseTitle.trim() || null,
       })
       if (selectedStudentIdRef.current !== studentId) {
         return
       }
-      setCreatingPlan(false)
-      setNewPlanTemplateId('')
-      setNewPlanTitle('')
+      setCreatingCourse(false)
+      setNewCourseTemplateId('')
+      setNewCourseTitle('')
       await loadCurriculum(studentId, created.id)
-    } catch (err) {
-      setError(err.message)
-    } finally {
-      setSaving(false)
-    }
+    })
   }
 
-  const handleRenamePlan = async (event) => {
+  const handleRenameCourse = async (event) => {
     event.preventDefault()
-    if (!activePlan || !editPlanTitle.trim()) return
-    setSaving(true)
-    setError('')
-    try {
-      const updated = await updateStudyPlan(activePlan.id, editPlanTitle.trim())
-      replacePlanInState(updated)
-      setRenamingPlan(false)
-    } catch (err) {
-      setError(err.message)
-    } finally {
-      setSaving(false)
-    }
+    if (!activeCourse || !editCourseTitle.trim()) return
+    // Отправляем только название: описание не трогаем, иначе оно заморозится
+    // переопределением и перестанет наследоваться из шаблона.
+    await run(async () => {
+      const updated = await updateStudentCourse(activeCourse.id, {
+        title: editCourseTitle.trim(),
+      })
+      replaceCourseInState(updated)
+      setRenamingCourse(false)
+    })
   }
 
-  const handleDeletePlan = async () => {
-    if (!activePlan || !selectedStudent) return
+  const handleResetCourse = async () => {
+    if (!activeCourse) return
+    await run(async () => {
+      const updated = await resetStudentCourse(activeCourse.id)
+      replaceCourseInState(updated)
+    })
+  }
+
+  const handleDeleteCourse = async () => {
+    if (!activeCourse || !selectedStudent) return
     const studentId = selectedStudent.id
-    setSaving(true)
-    setError('')
-    try {
-      await deleteStudyPlan(activePlan.id)
+    await run(async () => {
+      await deleteStudentCourse(activeCourse.id)
       if (selectedStudentIdRef.current === studentId) {
         await loadCurriculum(studentId)
       }
-    } catch (err) {
-      setError(err.message)
-    } finally {
-      setSaving(false)
-    }
+    })
   }
 
-  const handleAddItem = async (event) => {
+  // ---------- Уроки курса ----------
+
+  const handleAddLesson = async (event) => {
     event.preventDefault()
-    if (!activePlan || !newItemTitle.trim()) return
-    setSaving(true)
-    setError('')
-    try {
-      const updated = await addPlanItem(activePlan.id, {
-        title: newItemTitle.trim(),
-        description: newItemDescription.trim() || null,
-        priority: newItemPriority,
-        completed: false,
+    if (!activeCourse || !newLessonTitle.trim()) return
+    const duration = newLessonDuration ? Number(newLessonDuration) : null
+    await run(async () => {
+      const updated = await addOwnCourseLesson(activeCourse.id, {
+        title: newLessonTitle.trim(),
+        description: newLessonDescription.trim() || null,
+        durationMinutes: duration && duration > 0 ? duration : null,
+        priority: newLessonPriority,
       })
-      replacePlanInState(updated)
-      setNewItemTitle('')
-      setNewItemDescription('')
-      setNewItemPriority('STANDARD')
-    } catch (err) {
-      setError(err.message)
-    } finally {
-      setSaving(false)
-    }
+      replaceCourseInState(updated)
+      setNewLessonTitle('')
+      setNewLessonDescription('')
+      setNewLessonDuration('')
+      setNewLessonPriority('STANDARD')
+    })
   }
 
-  const handleToggleCompleted = async (item) => {
-    if (!activePlan) return
-    setSaving(true)
-    setError('')
-    try {
-      const updated = await updatePlanItem(activePlan.id, item.id, {
-        title: item.title,
-        description: item.description,
-        priority: item.priority,
-        completed: !item.completed,
-      })
-      replacePlanInState(updated)
-    } catch (err) {
-      setError(err.message)
-    } finally {
-      setSaving(false)
-    }
+  const startEditLesson = (lesson) => {
+    setEditingLessonId(lesson.id)
+    setEditLessonTitle(lesson.title)
+    setEditLessonDescription(lesson.description || '')
+    setEditLessonDuration(lesson.durationMinutes ? String(lesson.durationMinutes) : '')
+    // Запоминаем исходные значения: в запрос уходят только изменённые поля,
+    // иначе любая правка замораживала бы весь контент урока.
+    setEditLessonOriginal({
+      title: lesson.title,
+      description: lesson.description || '',
+      duration: lesson.durationMinutes ? String(lesson.durationMinutes) : '',
+    })
   }
 
-  const startEditItem = (item) => {
-    setEditingItemId(item.id)
-    setEditItemTitle(item.title)
-    setEditItemPriority(item.priority || 'STANDARD')
-    setEditItemDescription(item.description || '')
-  }
-
-  const handleSaveItem = async (event, item) => {
+  const handleSaveLesson = async (event) => {
     event.preventDefault()
-    if (!activePlan || !editItemTitle.trim()) return
-    setSaving(true)
-    setError('')
-    try {
-      const updated = await updatePlanItem(activePlan.id, item.id, {
-        title: editItemTitle.trim(),
-        description: editItemDescription.trim() || null,
-        priority: editItemPriority,
-        completed: item.completed,
+    if (!activeCourse || !editingLessonId || !editLessonTitle.trim()) return
+    const original = editLessonOriginal || {}
+    const payload = {}
+
+    const title = editLessonTitle.trim()
+    if (title !== (original.title ?? '')) {
+      payload.title = title
+    }
+    const description = editLessonDescription.trim()
+    if (description !== (original.description ?? '')) {
+      // Пустая строка — осознанное «переопределено пустым», а не «наследовать».
+      payload.description = description
+    }
+    if (editLessonDuration !== (original.duration ?? '')) {
+      const duration = editLessonDuration ? Number(editLessonDuration) : null
+      payload.durationMinutes = duration && duration > 0 ? duration : null
+    }
+
+    if (Object.keys(payload).length === 0) {
+      setEditingLessonId(null)
+      return
+    }
+    await run(async () => {
+      const updated = await updateCourseLesson(activeCourse.id, editingLessonId, payload)
+      replaceCourseInState(updated)
+      setEditingLessonId(null)
+    })
+  }
+
+  const handleMarkViewed = async (lessonId) => {
+    if (!activeCourse) return
+    await run(async () => {
+      const updated = await markCourseLessonViewed(activeCourse.id, lessonId)
+      replaceCourseInState(updated)
+    })
+  }
+
+  const handleResetLesson = async (lessonId) => {
+    if (!activeCourse) return
+    await run(async () => {
+      const updated = await resetCourseLesson(activeCourse.id, lessonId)
+      replaceCourseInState(updated)
+    })
+  }
+
+  const handlePriority = async (lessonId, priority) => {
+    if (!activeCourse) return
+    await run(async () => {
+      const updated = await updateCourseLessonPriority(activeCourse.id, lessonId, priority)
+      replaceCourseInState(updated)
+    })
+  }
+
+  const handleCompleteLesson = async (lesson) => {
+    if (!activeCourse) return
+    await run(async () => {
+      const updated = await completeCourseLesson(activeCourse.id, lesson.id)
+      replaceCourseInState(updated)
+    })
+  }
+
+  const handleDeleteLesson = async (lesson) => {
+    if (!activeCourse) return
+    if (lesson.completed) {
+      const confirmed = window.confirm(
+        'Урок уже пройден: его удаление стирает историю прохождения. Удалить?',
+      )
+      if (!confirmed) return
+    }
+    await run(async () => {
+      const updated = await deleteCourseLesson(activeCourse.id, lesson.id, {
+        confirmCompleted: lesson.completed,
       })
-      replacePlanInState(updated)
-      setEditingItemId(null)
-    } catch (err) {
-      setError(err.message)
-    } finally {
-      setSaving(false)
-    }
+      replaceCourseInState(updated)
+    })
   }
 
-  const handleDeleteItem = async (itemId) => {
-    if (!activePlan) return
-    setSaving(true)
-    setError('')
-    try {
-      const updated = await deletePlanItem(activePlan.id, itemId)
-      replacePlanInState(updated)
-    } catch (err) {
-      setError(err.message)
-    } finally {
-      setSaving(false)
-    }
+  const handleDetachLesson = async (lessonId) => {
+    if (!activeCourse) return
+    await run(async () => {
+      const updated = await detachCourseLesson(activeCourse.id, lessonId)
+      replaceCourseInState(updated)
+    })
   }
 
-  const moveItem = async (index, delta) => {
-    if (!activePlan) return
+  const handleAddTemplateLessons = async (templateLessonIds, beforeLessonId = null) => {
+    if (!activeCourse) return
+    await run(async () => {
+      const updated = await addTemplateLessonsToCourse(activeCourse.id, templateLessonIds, beforeLessonId)
+      replaceCourseInState(updated)
+    })
+  }
+
+  const moveLesson = async (index, delta) => {
+    if (!activeCourse) return
     const target = index + delta
-    const list = [...activePlan.items]
+    const list = [...activeCourse.lessons]
     if (target < 0 || target >= list.length) return
     const [moved] = list.splice(index, 1)
     list.splice(target, 0, moved)
-
-    setSaving(true)
-    setError('')
-    try {
-      const updated = await reorderPlanItems(activePlan.id, list.map((i) => i.id))
-      replacePlanInState(updated)
-    } catch (err) {
-      setError(err.message)
-    } finally {
-      setSaving(false)
-    }
+    await run(async () => {
+      const updated = await reorderCourseLessons(activeCourse.id, list.map((l) => l.id))
+      replaceCourseInState(updated)
+    })
   }
 
-  const handleAssignLesson = async (itemId, lessonId) => {
-    if (!activePlan) return
-    setSaving(true)
-    setError('')
-    try {
-      const updated = await assignPlanItemToLesson(activePlan.id, itemId, lessonId)
-      replacePlanInState(updated)
-    } catch (err) {
-      setError(err.message)
-    } finally {
-      setSaving(false)
-    }
+  const handleAssignClass = async (lessonId, classId) => {
+    if (!activeCourse) return
+    await run(async () => {
+      const updated = await assignCourseLessonToClass(activeCourse.id, lessonId, classId)
+      replaceCourseInState(updated)
+    })
   }
 
-  const handlePairAdjacent = async (itemId) => {
-    if (!activePlan) return
-    const lessonId = lessonSelections[itemId] || currentCurriculum?.upcomingLessons[0]?.id
-    if (!lessonId) {
-      setError('Сначала создайте в календаре предстоящий урок для этого ученика')
+  const handlePairAdjacent = async (lessonId) => {
+    if (!activeCourse) return
+    const classId = classSelections[lessonId] || currentCurriculum?.upcomingLessons[0]?.id
+    if (!classId) {
+      setError('Сначала создайте в календаре предстоящее занятие для этого ученика')
       return
     }
-    setSaving(true)
-    setError('')
-    try {
-      const updated = await pairPlanItemsOnLesson(activePlan.id, itemId, Number(lessonId))
-      replacePlanInState(updated)
-    } catch (err) {
-      setError(err.message)
-    } finally {
-      setSaving(false)
-    }
+    await run(async () => {
+      const updated = await pairCourseLessonsOnClass(activeCourse.id, lessonId, Number(classId))
+      replaceCourseInState(updated)
+    })
   }
 
-  const completedCount = activePlan ? activePlan.items.filter((i) => i.completed).length : 0
+  const completedCount = activeCourse ? activeCourse.lessons.filter((l) => l.completed).length : 0
 
   return (
     <div className="app">
-      <AppHeader subtitle="Профили учеников и индивидуальные учебные планы" />
+      <AppHeader subtitle="Профили учеников и их курсы" />
 
       <main className="layout layout-wide">
         <aside className="panel">
@@ -657,117 +693,146 @@ export default function StudentsPage() {
 
               <section className="card">
                 <div className="section-head">
-                  <h2>Учебные планы ({currentCurriculum?.plans.length ?? 0})</h2>
+                  <h2>Курсы ({currentCurriculum?.courses.length ?? 0})</h2>
                   <button
                     type="button"
                     className="primary-button"
-                    onClick={() => setCreatingPlan((prev) => !prev)}
+                    onClick={() => setCreatingCourse((prev) => !prev)}
                   >
-                    {creatingPlan ? 'Отмена' : '+ Новый план'}
+                    {creatingCourse ? 'Отмена' : '+ Новый курс'}
                   </button>
                 </div>
 
-                {creatingPlan && (
-                  <form className="add-box" onSubmit={handleCreatePlan}>
-                    <h3>Создать учебный план для {selectedStudent.displayName}</h3>
+                {creatingCourse && (
+                  <form className="add-box" onSubmit={handleCreateCourse}>
+                    <h3>Создать курс для {selectedStudent.displayName}</h3>
                     <div className="field-row">
                       <label className="field">
-                        <span>На основе мастер-шаблона</span>
+                        <span>На основе шаблона</span>
                         <select
-                          value={newPlanTemplateId}
-                          onChange={(e) => setNewPlanTemplateId(e.target.value)}
+                          value={newCourseTemplateId}
+                          onChange={(e) => setNewCourseTemplateId(e.target.value)}
                           disabled={saving}
                         >
-                          <option value="">Пустой план (с нуля)</option>
+                          <option value="">Свой курс без шаблона</option>
                           {templates.map((tpl) => (
                             <option key={tpl.id} value={tpl.id}>
-                              {tpl.title} ({tpl.topics.length} тем)
+                              {tpl.title} ({tpl.lessons.length} уроков)
                             </option>
                           ))}
                         </select>
                       </label>
                       <label className="field">
-                        <span>Название плана (необязательно)</span>
+                        <span>Название курса (необязательно)</span>
                         <input
                           type="text"
                           placeholder="По умолчанию как у шаблона"
-                          value={newPlanTitle}
-                          onChange={(e) => setNewPlanTitle(e.target.value)}
+                          value={newCourseTitle}
+                          onChange={(e) => setNewCourseTitle(e.target.value)}
                           disabled={saving}
                         />
                       </label>
                     </div>
                     <div className="modal-actions">
                       <button type="submit" className="primary-button" disabled={saving}>
-                        Создать учебный план
+                        Создать курс
                       </button>
                     </div>
                   </form>
                 )}
 
-                {loadingPlan || !currentCurriculum ? (
-                  <p className="empty-note">Загружаю учебные планы…</p>
-                ) : currentCurriculum.plans.length === 0 ? (
+                {loadingCourse || !currentCurriculum ? (
+                  <p className="empty-note">Загружаю курсы…</p>
+                ) : currentCurriculum.courses.length === 0 ? (
                   <p className="empty-note">
-                    У ученика пока нет индивидуальных планов. Создайте план с нуля или скопируйте мастер-шаблон.
+                    У ученика пока нет курсов. Создайте свой курс или назначьте шаблон — структура скопируется
+                    один раз, контент будет наследоваться.
                   </p>
                 ) : (
                   <>
                     <div className="plan-tabs">
-                      {currentCurriculum.plans.map((plan) => (
+                      {currentCurriculum.courses.map((course) => (
                         <button
-                          key={plan.id}
+                          key={course.id}
                           type="button"
-                          className={plan.id === activePlanId ? 'chip chip-active' : 'chip'}
+                          className={course.id === activeCourseId ? 'chip chip-active' : 'chip'}
                           onClick={() => {
-                            setActivePlanId(plan.id)
-                            setRenamingPlan(false)
-                            setEditingItemId(null)
+                            setActiveCourseId(course.id)
+                            setRenamingCourse(false)
+                            setEditingLessonId(null)
                           }}
                         >
-                          {plan.title} ({plan.items.filter((i) => i.completed).length}/{plan.items.length})
+                          {course.title} ({course.lessons.filter((l) => l.completed).length}/
+                          {course.lessons.length})
                         </button>
                       ))}
                     </div>
 
-                    {activePlan && (
+                    {activeCourse && (
                       <div className="stack-md">
                         <div className="plan-summary">
-                          {!renamingPlan ? (
+                          {!renamingCourse ? (
                             <>
                               <div>
-                                <strong>{activePlan.title}</strong>
+                                <strong>{activeCourse.title}</strong>
                                 <span className="plan-progress">
-                                  Пройдено {completedCount} из {activePlan.items.length}
+                                  Пройдено {completedCount} из {activeCourse.lessons.length}
                                 </span>
+                                {!activeCourse.templateId && (
+                                  <span className="meta-chip meta-chip-muted">свой курс</span>
+                                )}
+                                {activeCourse.titleOverridden && (
+                                  <span className="meta-chip">своё название</span>
+                                )}
+                                {activeCourse.descriptionOverridden && (
+                                  <span className="meta-chip">своё описание</span>
+                                )}
+                                {activeCourse.templateId &&
+                                  !activeCourse.titleOverridden &&
+                                  !activeCourse.descriptionOverridden && (
+                                    <span className="meta-chip meta-chip-muted">из шаблона</span>
+                                  )}
                               </div>
                               <div className="action-group">
                                 <button
                                   type="button"
                                   className="ghost-button"
                                   onClick={() => {
-                                    setEditPlanTitle(activePlan.title)
-                                    setRenamingPlan(true)
+                                    setEditCourseTitle(activeCourse.title)
+                                    setRenamingCourse(true)
                                   }}
                                 >
                                   Переименовать
                                 </button>
+                                {activeCourse.templateId &&
+                                  (activeCourse.titleOverridden ||
+                                    activeCourse.descriptionOverridden) && (
+                                  <button
+                                    type="button"
+                                    className="ghost-button"
+                                    onClick={handleResetCourse}
+                                    disabled={saving}
+                                    title="Вернуть название и описание из шаблона"
+                                  >
+                                    Сбросить к шаблону
+                                  </button>
+                                )}
                                 <button
                                   type="button"
                                   className="danger-ghost-button"
-                                  onClick={handleDeletePlan}
+                                  onClick={handleDeleteCourse}
                                   disabled={saving}
                                 >
-                                  Удалить план
+                                  Удалить курс
                                 </button>
                               </div>
                             </>
                           ) : (
-                            <form className="inline-rename full-width" onSubmit={handleRenamePlan}>
+                            <form className="inline-rename full-width" onSubmit={handleRenameCourse}>
                               <input
                                 type="text"
-                                value={editPlanTitle}
-                                onChange={(e) => setEditPlanTitle(e.target.value)}
+                                value={editCourseTitle}
+                                onChange={(e) => setEditCourseTitle(e.target.value)}
                                 required
                               />
                               <button type="submit" className="primary-button" disabled={saving}>
@@ -776,7 +841,7 @@ export default function StudentsPage() {
                               <button
                                 type="button"
                                 className="ghost-button"
-                                onClick={() => setRenamingPlan(false)}
+                                onClick={() => setRenamingCourse(false)}
                               >
                                 Отмена
                               </button>
@@ -784,61 +849,91 @@ export default function StudentsPage() {
                           )}
                         </div>
 
-                        {activePlan.items.length === 0 ? (
-                          <p className="empty-note">В этом плане пока нет тем.</p>
+                        {activeCourse.newTemplateLessons.length > 0 && (
+                          <div className="assign-controls">
+                            <span className="meta-chip">
+                              В шаблоне есть новые уроки: {activeCourse.newTemplateLessons.length}
+                            </span>
+                            <select
+                              value={insertBeforeId}
+                              onChange={(e) => setInsertBeforeId(e.target.value)}
+                              disabled={saving}
+                              aria-label="Куда добавить новые уроки"
+                            >
+                              <option value="">в конец курса</option>
+                              {activeCourse.lessons.map((lesson, index) => (
+                                <option key={lesson.id} value={lesson.id}>
+                                  перед уроком #{index + 1} «{lesson.title}»
+                                </option>
+                              ))}
+                            </select>
+                            <button
+                              type="button"
+                              className="ghost-button"
+                              onClick={() =>
+                                handleAddTemplateLessons(
+                                  activeCourse.newTemplateLessons.map((l) => l.id),
+                                  insertBeforeId ? Number(insertBeforeId) : null,
+                                )
+                              }
+                              disabled={saving}
+                            >
+                              {insertBeforeId ? 'Добавить перед уроком' : 'Добавить в конец'}
+                            </button>
+                          </div>
+                        )}
+
+                        {activeCourse.lessons.length === 0 ? (
+                          <p className="empty-note">В этом курсе пока нет уроков.</p>
                         ) : (
                           <ul className="curriculum-list">
-                            {activePlan.items.map((item, index) => {
+                            {activeCourse.lessons.map((lesson, index) => {
                               const priorityMeta =
-                                TOPIC_PRIORITY_META[item.priority] || TOPIC_PRIORITY_META.STANDARD
-                              const hasNext = index + 1 < activePlan.items.length
-                              const selectedLesson =
-                                lessonSelections[item.id] || currentCurriculum.upcomingLessons[0]?.id || ''
+                                TOPIC_PRIORITY_META[lesson.priority] || TOPIC_PRIORITY_META.STANDARD
+                              const hasNext = index + 1 < activeCourse.lessons.length
+                              const selectedClass =
+                                classSelections[lesson.id] ||
+                                currentCurriculum.upcomingLessons[0]?.id ||
+                                ''
 
                               return (
-                                <li key={item.id} className="curriculum-row curriculum-row-col">
-                                  {editingItemId === item.id ? (
-                                    <form
-                                      className="stack-sm full-width"
-                                      onSubmit={(e) => handleSaveItem(e, item)}
-                                    >
+                                <li key={lesson.id} className="curriculum-row curriculum-row-col">
+                                  {editingLessonId === lesson.id ? (
+                                    <form className="stack-sm full-width" onSubmit={handleSaveLesson}>
                                       <div className="field-row">
                                         <label className="field">
-                                          <span>Название темы</span>
+                                          <span>Название урока</span>
                                           <input
                                             type="text"
-                                            value={editItemTitle}
-                                            onChange={(e) => setEditItemTitle(e.target.value)}
+                                            value={editLessonTitle}
+                                            onChange={(e) => setEditLessonTitle(e.target.value)}
                                             required
                                           />
                                         </label>
                                         <label className="field">
-                                          <span>Приоритет</span>
-                                          <select
-                                            value={editItemPriority}
-                                            onChange={(e) => setEditItemPriority(e.target.value)}
-                                          >
-                                            {PRIORITY_OPTIONS.map((opt) => (
-                                              <option key={opt.value} value={opt.value}>
-                                                {opt.label}
-                                              </option>
-                                            ))}
-                                          </select>
+                                          <span>Длительность, мин</span>
+                                          <input
+                                            type="number"
+                                            min="5"
+                                            step="5"
+                                            value={editLessonDuration}
+                                            onChange={(e) => setEditLessonDuration(e.target.value)}
+                                          />
                                         </label>
                                       </div>
                                       <label className="field">
                                         <span>Описание</span>
                                         <textarea
                                           rows={2}
-                                          value={editItemDescription}
-                                          onChange={(e) => setEditItemDescription(e.target.value)}
+                                          value={editLessonDescription}
+                                          onChange={(e) => setEditLessonDescription(e.target.value)}
                                         />
                                       </label>
                                       <div className="modal-actions">
                                         <button
                                           type="button"
                                           className="ghost-button"
-                                          onClick={() => setEditingItemId(null)}
+                                          onClick={() => setEditingLessonId(null)}
                                         >
                                           Отмена
                                         </button>
@@ -855,7 +950,7 @@ export default function StudentsPage() {
                                             type="button"
                                             className="mini-btn"
                                             disabled={index === 0 || saving}
-                                            onClick={() => moveItem(index, -1)}
+                                            onClick={() => moveLesson(index, -1)}
                                             title="Выше"
                                           >
                                             ↑
@@ -864,8 +959,8 @@ export default function StudentsPage() {
                                           <button
                                             type="button"
                                             className="mini-btn"
-                                            disabled={index === activePlan.items.length - 1 || saving}
-                                            onClick={() => moveItem(index, 1)}
+                                            disabled={index === activeCourse.lessons.length - 1 || saving}
+                                            onClick={() => moveLesson(index, 1)}
                                             title="Ниже"
                                           >
                                             ↓
@@ -875,39 +970,114 @@ export default function StudentsPage() {
                                         <input
                                           type="checkbox"
                                           className="item-check"
-                                          checked={item.completed}
-                                          onChange={() => handleToggleCompleted(item)}
-                                          disabled={saving}
-                                          aria-label={`Отметить тему ${item.title} завершённой`}
+                                          checked={lesson.completed}
+                                          onChange={() => handleCompleteLesson(lesson)}
+                                          disabled={saving || lesson.completed}
+                                          aria-label={`Отметить урок ${lesson.title} пройденным`}
                                         />
 
                                         <div className="curriculum-body">
                                           <div className="curriculum-title-row">
-                                            <strong className={item.completed ? 'topic-done' : ''}>
-                                              {item.title}
+                                            <strong className={lesson.completed ? 'topic-done' : ''}>
+                                              {lesson.title}
                                             </strong>
                                             <span className={`priority-pill ${priorityMeta.badgeClass}`}>
                                               {priorityMeta.label}
                                             </span>
+                                            {lesson.durationMinutes && (
+                                              <span className="meta-chip">{lesson.durationMinutes} мин</span>
+                                            )}
+                                            {lesson.titleOverridden && (
+                                              <span className="meta-chip">своё название</span>
+                                            )}
+                                            {lesson.descriptionOverridden && (
+                                              <span className="meta-chip">своё описание</span>
+                                            )}
+                                            {lesson.durationOverridden && (
+                                              <span className="meta-chip">своя длительность</span>
+                                            )}
+                                            {lesson.updatedByTemplate && (
+                                              <span className="meta-chip">обновлено преподавателем</span>
+                                            )}
+                                            {lesson.updatedByTemplate && (
+                                              <button
+                                                type="button"
+                                                className="text-button"
+                                                onClick={() => handleMarkViewed(lesson.id)}
+                                                disabled={saving}
+                                                title="Отметить, что ученик видел текущую версию урока"
+                                              >
+                                                отметить просмотр
+                                              </button>
+                                            )}
+                                            {lesson.removedFromTemplate && (
+                                              <span className="meta-chip meta-chip-muted">
+                                                удалён из шаблона
+                                              </span>
+                                            )}
+                                            {lesson.completed && (
+                                              <span className="meta-chip">заморожен</span>
+                                            )}
                                           </div>
-                                          {item.description && (
-                                            <p className="curriculum-desc">{item.description}</p>
+                                          {lesson.description && (
+                                            <p className="curriculum-desc">{lesson.description}</p>
                                           )}
                                         </div>
 
                                         <div className="action-group">
-                                          <button
-                                            type="button"
-                                            className="ghost-button"
-                                            onClick={() => startEditItem(item)}
-                                            disabled={saving}
-                                          >
-                                            Изменить
-                                          </button>
+                                          {!lesson.completed && (
+                                            <>
+                                              <button
+                                                type="button"
+                                                className="ghost-button"
+                                                onClick={() => startEditLesson(lesson)}
+                                                disabled={saving}
+                                              >
+                                                Изменить
+                                              </button>
+                                              <select
+                                                value={lesson.priority}
+                                                onChange={(e) => handlePriority(lesson.id, e.target.value)}
+                                                disabled={saving}
+                                                aria-label="Приоритет урока"
+                                              >
+                                                {PRIORITY_OPTIONS.map((opt) => (
+                                                  <option key={opt.value} value={opt.value}>
+                                                    {opt.label}
+                                                  </option>
+                                                ))}
+                                              </select>
+                                              {lesson.templateLessonId &&
+                                                (lesson.titleOverridden ||
+                                                  lesson.descriptionOverridden ||
+                                                  lesson.durationOverridden) && (
+                                                <button
+                                                  type="button"
+                                                  className="ghost-button"
+                                                  onClick={() => handleResetLesson(lesson.id)}
+                                                  disabled={saving}
+                                                  title="Вернуть контент из шаблона"
+                                                >
+                                                  Сбросить к шаблону
+                                                </button>
+                                              )}
+                                              {lesson.templateLessonId && lesson.removedFromTemplate && (
+                                                <button
+                                                  type="button"
+                                                  className="ghost-button"
+                                                  onClick={() => handleDetachLesson(lesson.id)}
+                                                  disabled={saving}
+                                                  title="Записать текущий контент в урок и отвязать от шаблона"
+                                                >
+                                                  Отвязать
+                                                </button>
+                                              )}
+                                            </>
+                                          )}
                                           <button
                                             type="button"
                                             className="danger-ghost-button"
-                                            onClick={() => handleDeleteItem(item.id)}
+                                            onClick={() => handleDeleteLesson(lesson)}
                                             disabled={saving}
                                           >
                                             Удалить
@@ -916,33 +1086,37 @@ export default function StudentsPage() {
                                       </div>
 
                                       <div className="curriculum-assign">
-                                        {item.assignedLesson ? (
+                                        {lesson.assignedLesson ? (
                                           <div className="assigned-bar">
                                             <span className="assigned-badge">
-                                              Урок: {formatShortDateTime(item.assignedLesson.startAt, item.assignedLesson.endAt)}
-                                              {item.lessonPosition === 1 ? ' · слот 2 (спаренный)' : ''}
+                                              Занятие:{' '}
+                                              {formatShortDateTime(
+                                                lesson.assignedLesson.startAt,
+                                                lesson.assignedLesson.endAt,
+                                              )}
+                                              {lesson.lessonPosition === 1 ? ' · слот 2 (спаренное)' : ''}
                                             </span>
                                             <button
                                               type="button"
                                               className="text-button"
-                                              onClick={() => handleAssignLesson(item.id, null)}
+                                              onClick={() => handleAssignClass(lesson.id, null)}
                                               disabled={saving}
                                             >
-                                              Снять с урока
+                                              Снять с занятия
                                             </button>
                                           </div>
                                         ) : currentCurriculum.upcomingLessons.length === 0 ? (
                                           <span className="empty-note">
-                                            Нет предстоящих уроков для назначения — создайте урок в календаре.
+                                            Нет предстоящих занятий для привязки — создайте занятие в календаре.
                                           </span>
                                         ) : (
                                           <div className="assign-controls">
                                             <select
-                                              value={selectedLesson}
+                                              value={selectedClass}
                                               onChange={(e) =>
-                                                setLessonSelections((prev) => ({
+                                                setClassSelections((prev) => ({
                                                   ...prev,
-                                                  [item.id]: e.target.value,
+                                                  [lesson.id]: e.target.value,
                                                 }))
                                               }
                                               disabled={saving}
@@ -956,20 +1130,20 @@ export default function StudentsPage() {
                                             <button
                                               type="button"
                                               className="ghost-button"
-                                              onClick={() => handleAssignLesson(item.id, Number(selectedLesson))}
-                                              disabled={saving || !selectedLesson}
+                                              onClick={() => handleAssignClass(lesson.id, Number(selectedClass))}
+                                              disabled={saving || !selectedClass}
                                             >
-                                              Назначить на урок
+                                              Назначить на занятие
                                             </button>
                                             {hasNext && (
                                               <button
                                                 type="button"
                                                 className="ghost-button"
-                                                onClick={() => handlePairAdjacent(item.id)}
-                                                disabled={saving || !selectedLesson}
-                                                title="Назначить эту и следующую темы на выбранный урок"
+                                                onClick={() => handlePairAdjacent(lesson.id)}
+                                                disabled={saving || !selectedClass}
+                                                title="Назначить этот и следующий уроки на выбранное занятие"
                                               >
-                                                Спарить со следующей
+                                                Спарить со следующим
                                               </button>
                                             )}
                                           </div>
@@ -983,16 +1157,16 @@ export default function StudentsPage() {
                           </ul>
                         )}
 
-                        <form className="add-box" onSubmit={handleAddItem}>
-                          <h3>Добавить авторскую тему в план</h3>
+                        <form className="add-box" onSubmit={handleAddLesson}>
+                          <h3>Добавить свой урок в курс</h3>
                           <div className="field-row">
                             <label className="field">
-                              <span>Название темы</span>
+                              <span>Название урока</span>
                               <input
                                 type="text"
                                 placeholder="Например, Индивидуальный разбор ошибок"
-                                value={newItemTitle}
-                                onChange={(e) => setNewItemTitle(e.target.value)}
+                                value={newLessonTitle}
+                                onChange={(e) => setNewLessonTitle(e.target.value)}
                                 disabled={saving}
                                 required
                               />
@@ -1000,8 +1174,8 @@ export default function StudentsPage() {
                             <label className="field">
                               <span>Приоритет</span>
                               <select
-                                value={newItemPriority}
-                                onChange={(e) => setNewItemPriority(e.target.value)}
+                                value={newLessonPriority}
+                                onChange={(e) => setNewLessonPriority(e.target.value)}
                                 disabled={saving}
                               >
                                 {PRIORITY_OPTIONS.map((opt) => (
@@ -1011,19 +1185,30 @@ export default function StudentsPage() {
                                 ))}
                               </select>
                             </label>
+                            <label className="field">
+                              <span>Длительность, мин</span>
+                              <input
+                                type="number"
+                                min="5"
+                                step="5"
+                                value={newLessonDuration}
+                                onChange={(e) => setNewLessonDuration(e.target.value)}
+                                disabled={saving}
+                              />
+                            </label>
                           </div>
                           <label className="field">
                             <span>Описание (необязательно)</span>
                             <textarea
                               rows={2}
-                              value={newItemDescription}
-                              onChange={(e) => setNewItemDescription(e.target.value)}
+                              value={newLessonDescription}
+                              onChange={(e) => setNewLessonDescription(e.target.value)}
                               disabled={saving}
                             />
                           </label>
                           <div className="modal-actions">
                             <button type="submit" className="primary-button" disabled={saving}>
-                              + Добавить тему в план
+                              + Добавить урок в курс
                             </button>
                           </div>
                         </form>

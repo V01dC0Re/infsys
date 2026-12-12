@@ -11,15 +11,21 @@ vi.mock('../api/client', () => ({
   createStudent: vi.fn(),
   updateStudent: vi.fn(),
   deleteStudent: vi.fn(),
-  createStudyPlan: vi.fn(),
-  updateStudyPlan: vi.fn(),
-  deleteStudyPlan: vi.fn(),
-  addPlanItem: vi.fn(),
-  updatePlanItem: vi.fn(),
-  deletePlanItem: vi.fn(),
-  reorderPlanItems: vi.fn(),
-  assignPlanItemToLesson: vi.fn(),
-  pairPlanItemsOnLesson: vi.fn(),
+  createStudentCourse: vi.fn(),
+  updateStudentCourse: vi.fn(),
+  resetStudentCourse: vi.fn(),
+  deleteStudentCourse: vi.fn(),
+  addOwnCourseLesson: vi.fn(),
+  updateCourseLesson: vi.fn(),
+  resetCourseLesson: vi.fn(),
+  updateCourseLessonPriority: vi.fn(),
+  deleteCourseLesson: vi.fn(),
+  reorderCourseLessons: vi.fn(),
+  completeCourseLesson: vi.fn(),
+  detachCourseLesson: vi.fn(),
+  addTemplateLessonsToCourse: vi.fn(),
+  assignCourseLessonToClass: vi.fn(),
+  pairCourseLessonsOnClass: vi.fn(),
 }))
 
 const api = await import('../api/client')
@@ -29,29 +35,40 @@ const STUDENTS = [
   { id: 2, firstName: 'Марк', lastName: null, notes: null, boardUrl: null, displayName: 'Марк' },
 ]
 
-function curriculum(planTitle) {
+function curriculum(courseTitle) {
   return {
-    plans: [
+    courses: [
       {
         id: 10,
         studentId: 1,
         templateId: null,
-        title: planTitle,
-        items: [
+        title: courseTitle,
+        description: null,
+        titleOverridden: true,
+        descriptionOverridden: false,
+        lessons: [
           {
             id: 100,
-            studyPlanId: 10,
-            sourceTopicId: null,
+            courseId: 10,
+            templateLessonId: null,
             position: 0,
-            title: 'Тема',
+            title: 'Урок',
             description: null,
-            priority: 'STANDARD',
+            durationMinutes: null,
+            titleOverridden: true,
+            descriptionOverridden: false,
+            durationOverridden: false,
             completed: false,
+            updatedByTemplate: false,
+            removedFromTemplate: false,
+            priority: 'STANDARD',
+            lastViewedAt: null,
             lessonId: null,
             lessonPosition: 0,
             assignedLesson: null,
           },
         ],
+        newTemplateLessons: [],
       },
     ],
     upcomingLessons: [],
@@ -102,31 +119,31 @@ describe('StudentsPage: устойчивость к устаревшим отв�
     await waitFor(() => expect(api.fetchStudentCurriculum).toHaveBeenCalledWith(2))
 
     // Марк отвечает первым, затем «догоняет» устаревший ответ Анны.
-    mark.resolve(curriculum('План Марка'))
-    expect(await screen.findByText('План Марка')).toBeInTheDocument()
+    mark.resolve(curriculum('Курс Марка'))
+    expect(await screen.findByText('Курс Марка')).toBeInTheDocument()
 
-    anna.resolve(curriculum('План Анны'))
+    anna.resolve(curriculum('Курс Анны'))
     await waitFor(() => {
-      expect(screen.queryByText('План Анны')).not.toBeInTheDocument()
+      expect(screen.queryByText('Курс Анны')).not.toBeInTheDocument()
     })
-    expect(screen.getByText('План Марка')).toBeInTheDocument()
+    expect(screen.getByText('Курс Марка')).toBeInTheDocument()
   })
 
   it('очищает план, если загрузка выбранного ученика упала', async () => {
     api.fetchStudentCurriculum.mockImplementation((studentId) =>
       studentId === 1
-        ? Promise.resolve(curriculum('План Анны'))
+        ? Promise.resolve(curriculum('Курс Анны'))
         : Promise.reject(new Error('Сеть недоступна')),
     )
 
     renderPage('/students/1')
-    expect(await screen.findByText('План Анны')).toBeInTheDocument()
+    expect(await screen.findByText('Курс Анны')).toBeInTheDocument()
 
     await userEvent.click(await screen.findByRole('button', { name: /Марк/ }))
 
     expect(await screen.findByText('Сеть недоступна')).toBeInTheDocument()
     await waitFor(() => {
-      expect(screen.queryByText('План Анны')).not.toBeInTheDocument()
+      expect(screen.queryByText('Курс Анны')).not.toBeInTheDocument()
     })
   })
 
@@ -134,19 +151,19 @@ describe('StudentsPage: устойчивость к устаревшим отв�
     const removal = deferred()
     api.deleteStudent.mockReturnValue(removal.promise)
     api.fetchStudentCurriculum.mockImplementation((studentId) =>
-      Promise.resolve(curriculum(`План ${studentId === 1 ? 'Анны' : 'Марка'}`)),
+      Promise.resolve(curriculum(`Курс ${studentId === 1 ? 'Анны' : 'Марка'}`)),
     )
 
     renderPage('/students/1')
-    await screen.findByText('План Анны')
+    await screen.findByText('Курс Анны')
 
     // Пользователь уходит на Марка, пока удаление Анны ещё висит.
     await userEvent.click(await screen.findByRole('button', { name: /Марк/ }))
-    await screen.findByText('План Марка')
+    await screen.findByText('Курс Марка')
 
     removal.resolve(null)
     await waitFor(() => {
-      expect(screen.getByText('План Марка')).toBeInTheDocument()
+      expect(screen.getByText('Курс Марка')).toBeInTheDocument()
     })
   })
 })

@@ -1385,3 +1385,15 @@ button {
 
 
 
+
+/* Курс ученика: архивный урок шаблона и приглушённые пометки наследования */
+.curriculum-row-archived .curriculum-body strong {
+  color: var(--muted);
+  text-decoration: line-through;
+}
+
+.meta-chip-muted {
+  color: var(--muted);
+  background: transparent;
+  border-style: dashed;
+}

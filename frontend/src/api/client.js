@@ -135,103 +135,155 @@ export function deleteTemplate(id) {
   })
 }
 
-export function addTemplateTopic(templateId, payload) {
-  return request(`/templates/${templateId}/topics`, {
+export function addTemplateLesson(templateId, payload) {
+  return request(`/templates/${templateId}/lessons`, {
     method: 'POST',
     body: JSON.stringify(payload),
   })
 }
 
-export function updateTemplateTopic(templateId, topicId, payload) {
-  return request(`/templates/${templateId}/topics/${topicId}`, {
+export function updateTemplateLesson(templateId, lessonId, payload) {
+  return request(`/templates/${templateId}/lessons/${lessonId}`, {
     method: 'PUT',
     body: JSON.stringify(payload),
   })
 }
 
-export function deleteTemplateTopic(templateId, topicId) {
-  return request(`/templates/${templateId}/topics/${topicId}`, {
+/** «Удаление» урока шаблона — архивация: у учеников он остаётся. */
+export function archiveTemplateLesson(templateId, lessonId) {
+  return request(`/templates/${templateId}/lessons/${lessonId}`, {
     method: 'DELETE',
   })
 }
 
-export function reorderTemplateTopics(templateId, topicIds) {
-  return request(`/templates/${templateId}/topics/order`, {
-    method: 'PUT',
-    body: JSON.stringify({ topicIds }),
+export function restoreTemplateLesson(templateId, lessonId) {
+  return request(`/templates/${templateId}/lessons/${lessonId}/restore`, {
+    method: 'POST',
   })
 }
 
-// ---------- Индивидуальные учебные планы ----------
+export function reorderTemplateLessons(templateId, lessonIds) {
+  return request(`/templates/${templateId}/lessons/order`, {
+    method: 'PUT',
+    body: JSON.stringify({ lessonIds }),
+  })
+}
+
+// ---------- Курсы учеников ----------
 
 export function fetchStudentCurriculum(studentId) {
-  return request(`/students/${studentId}/plans`)
+  return request(`/students/${studentId}/courses`)
 }
 
-export function createStudyPlan(studentId, payload) {
-  return request(`/students/${studentId}/plans`, {
+export function createStudentCourse(studentId, payload) {
+  return request(`/students/${studentId}/courses`, {
     method: 'POST',
     body: JSON.stringify(payload),
   })
 }
 
-export function updateStudyPlan(planId, title) {
-  return request(`/plans/${planId}`, {
+export function updateStudentCourse(courseId, payload) {
+  return request(`/courses/${courseId}`, {
     method: 'PATCH',
-    body: JSON.stringify({ title }),
+    body: JSON.stringify(payload),
   })
 }
 
-export function deleteStudyPlan(planId) {
-  return request(`/plans/${planId}`, {
+export function resetStudentCourse(courseId) {
+  return request(`/courses/${courseId}/reset`, {
+    method: 'POST',
+  })
+}
+
+export function deleteStudentCourse(courseId) {
+  return request(`/courses/${courseId}`, {
     method: 'DELETE',
   })
 }
 
-export function addPlanItem(planId, payload) {
-  return request(`/plans/${planId}/items`, {
+export function addOwnCourseLesson(courseId, payload) {
+  return request(`/courses/${courseId}/lessons`, {
     method: 'POST',
     body: JSON.stringify(payload),
   })
 }
 
-export function updatePlanItem(planId, itemId, payload) {
-  return request(`/plans/${planId}/items/${itemId}`, {
+export function updateCourseLesson(courseId, lessonId, payload) {
+  return request(`/courses/${courseId}/lessons/${lessonId}`, {
     method: 'PUT',
     body: JSON.stringify(payload),
   })
 }
 
-export function deletePlanItem(planId, itemId) {
-  return request(`/plans/${planId}/items/${itemId}`, {
+export function resetCourseLesson(courseId, lessonId) {
+  return request(`/courses/${courseId}/lessons/${lessonId}/reset`, {
+    method: 'POST',
+  })
+}
+
+export function updateCourseLessonPriority(courseId, lessonId, priority) {
+  return request(`/courses/${courseId}/lessons/${lessonId}/priority`, {
+    method: 'PATCH',
+    body: JSON.stringify({ priority }),
+  })
+}
+
+export function deleteCourseLesson(courseId, lessonId, { confirmCompleted = false } = {}) {
+  const query = confirmCompleted ? '?confirmCompleted=true' : ''
+  return request(`/courses/${courseId}/lessons/${lessonId}${query}`, {
     method: 'DELETE',
   })
 }
 
-export function reorderPlanItems(planId, itemIds) {
-  return request(`/plans/${planId}/items/order`, {
+export function reorderCourseLessons(courseId, lessonIds) {
+  return request(`/courses/${courseId}/lessons/order`, {
     method: 'PUT',
-    body: JSON.stringify({ itemIds }),
+    body: JSON.stringify({ lessonIds }),
   })
 }
 
-export function assignPlanItemToLesson(planId, itemId, lessonId) {
-  return request(`/plans/${planId}/items/${itemId}/assign`, {
+export function completeCourseLesson(courseId, lessonId) {
+  return request(`/courses/${courseId}/lessons/${lessonId}/complete`, {
     method: 'POST',
-    body: JSON.stringify({ lessonId }),
   })
 }
 
-export function pairPlanItemsOnLesson(planId, itemId, lessonId) {
-  return request(`/plans/${planId}/items/${itemId}/pair`, {
+export function markCourseLessonViewed(courseId, lessonId) {
+  return request(`/courses/${courseId}/lessons/${lessonId}/view`, {
     method: 'POST',
-    body: JSON.stringify({ lessonId }),
   })
 }
 
-export function assignLessonTopics(lessonId, itemIds) {
+export function detachCourseLesson(courseId, lessonId) {
+  return request(`/courses/${courseId}/lessons/${lessonId}/detach`, {
+    method: 'POST',
+  })
+}
+
+export function addTemplateLessonsToCourse(courseId, templateLessonIds, beforeLessonId = null) {
+  return request(`/courses/${courseId}/lessons/from-template`, {
+    method: 'POST',
+    body: JSON.stringify({ templateLessonIds, beforeLessonId }),
+  })
+}
+
+export function assignCourseLessonToClass(courseId, lessonId, classId) {
+  return request(`/courses/${courseId}/lessons/${lessonId}/assign`, {
+    method: 'POST',
+    body: JSON.stringify({ lessonId: classId }),
+  })
+}
+
+export function pairCourseLessonsOnClass(courseId, lessonId, classId) {
+  return request(`/courses/${courseId}/lessons/${lessonId}/pair`, {
+    method: 'POST',
+    body: JSON.stringify({ lessonId: classId }),
+  })
+}
+
+export function assignLessonTopics(lessonId, lessonIds) {
   return request(`/lessons/${lessonId}/topics`, {
     method: 'PUT',
-    body: JSON.stringify({ itemIds }),
+    body: JSON.stringify({ lessonIds }),
   })
 }

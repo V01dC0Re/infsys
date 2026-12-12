@@ -91,12 +91,12 @@ export default function LessonDetailsModal({
     fetchStudentCurriculum(lesson.studentId)
       .then((res) => {
         if (cancelled) return
-        const loadedPlans = res.plans || []
+        const loadedPlans = res.courses || []
         setPlans(loadedPlans)
         const currentTopicIds = (lesson.topics || []).map((t) => t.id)
         setSelectedItemIds(currentTopicIds)
         const matchingPlan = loadedPlans.find((plan) =>
-          (plan.items || []).some((item) => currentTopicIds.includes(item.id)),
+           (plan.lessons || []).some((lesson) => currentTopicIds.includes(lesson.id)),
         )
         const initialPlan = matchingPlan || loadedPlans[0]
         setSelectedPlanId(initialPlan ? String(initialPlan.id) : '')
@@ -253,13 +253,13 @@ export default function LessonDetailsModal({
               <span className="empty-note">Внешняя доска не привязана</span>
             )}
             <Link to={`/students/${lesson.studentId}`} className="inline-link" onClick={onClose}>
-              Профиль и план ученика →
+              Профиль и курс ученика →
             </Link>
           </div>
 
           <div className="topics-section">
             <div className="section-head">
-              <h3>Темы урока</h3>
+              <h3>Уроки занятия</h3>
               {isMutable && mode !== 'topics' && (
                 <button
                   type="button"
@@ -269,7 +269,7 @@ export default function LessonDetailsModal({
                     setMode('topics')
                   }}
                 >
-                  {topics.length > 0 ? 'Изменить темы' : '+ Назначить темы'}
+                  {topics.length > 0 ? 'Изменить уроки' : '+ Назначить уроки'}
                 </button>
               )}
             </div>
@@ -277,7 +277,7 @@ export default function LessonDetailsModal({
             {mode !== 'topics' && (
               <>
                 {topics.length === 0 ? (
-                  <p className="empty-note">Темы из учебного плана не привязаны.</p>
+                  <p className="empty-note">Уроки курса не привязаны к занятию.</p>
                 ) : (
                   <ul className="topic-list">
                     {topics.map((topic, index) => (
@@ -297,20 +297,20 @@ export default function LessonDetailsModal({
             {mode === 'topics' && (
               <div className="reschedule-panel">
                 {loadingPlans ? (
-                  <p className="empty-note">Загружаю учебные планы…</p>
+                  <p className="empty-note">Загружаю курсы…</p>
                 ) : plans.length === 0 ? (
                   <div className="stack-sm">
                     <p className="empty-note">
                       У ученика пока нет учебного плана. Создайте его в разделе «Ученики и планы».
                     </p>
                     <Link to={`/students/${lesson.studentId}`} className="ghost-button link-button" onClick={onClose}>
-                      Перейти к созданию плана
+                      Перейти к созданию курса
                     </Link>
                   </div>
                 ) : (
                   <>
                     <label className="field">
-                      <span>Учебный план (выберите до 2 тем для спаренного урока)</span>
+                      <span>Курс (выберите до 2 уроков для спаренного занятия)</span>
                       <select
                         value={selectedPlanId}
                         onChange={(event) => {
@@ -327,13 +327,13 @@ export default function LessonDetailsModal({
                       </select>
                     </label>
 
-                    {activePlan && activePlan.items.length === 0 && (
-                      <p className="empty-note">В этом плане пока нет тем.</p>
+                    {activePlan && activePlan.lessons.length === 0 && (
+                      <p className="empty-note">В этом курсе пока нет уроков.</p>
                     )}
 
-                    {activePlan && activePlan.items.length > 0 && (
+                    {activePlan && activePlan.lessons.length > 0 && (
                       <div className="picker-list">
-                        {activePlan.items.map((item) => {
+                        {activePlan.lessons.map((item) => {
                           const checked = selectedItemIds.includes(item.id)
                           const priorityMeta = TOPIC_PRIORITY_META[item.priority] || TOPIC_PRIORITY_META.STANDARD
                           const assignedElsewhere = item.lessonId && item.lessonId !== lesson.id
@@ -385,7 +385,7 @@ export default function LessonDetailsModal({
                         onClick={handleSaveTopics}
                         disabled={submitting}
                       >
-                        {submitting ? 'Сохраняю…' : 'Сохранить темы'}
+                        {submitting ? 'Сохраняю…' : 'Сохранить уроки'}
                       </button>
                     </div>
                   </>

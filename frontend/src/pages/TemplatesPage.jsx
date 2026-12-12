@@ -1,13 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
-  addTemplateTopic,
+  addTemplateLesson,
+  archiveTemplateLesson,
   createTemplate,
   deleteTemplate,
-  deleteTemplateTopic,
   fetchTemplates,
-  reorderTemplateTopics,
+  reorderTemplateLessons,
+  restoreTemplateLesson,
   updateTemplate,
-  updateTemplateTopic,
+  updateTemplateLesson,
 } from '../api/client'
 import AppHeader from '../components/AppHeader'
 
@@ -25,14 +26,14 @@ export default function TemplatesPage() {
   const [editTplTitle, setEditTplTitle] = useState('')
   const [editTplDescription, setEditTplDescription] = useState('')
 
-  const [newTopicTitle, setNewTopicTitle] = useState('')
-  const [newTopicDuration, setNewTopicDuration] = useState('60')
-  const [newTopicDescription, setNewTopicDescription] = useState('')
+  const [newLessonTitle, setNewLessonTitle] = useState('')
+  const [newLessonDuration, setNewLessonDuration] = useState('60')
+  const [newLessonDescription, setNewLessonDescription] = useState('')
 
-  const [editingTopicId, setEditingTopicId] = useState(null)
-  const [editTopicTitle, setEditTopicTitle] = useState('')
-  const [editTopicDuration, setEditTopicDuration] = useState('')
-  const [editTopicDescription, setEditTopicDescription] = useState('')
+  const [editingLessonId, setEditingLessonId] = useState(null)
+  const [editLessonTitle, setEditLessonTitle] = useState('')
+  const [editLessonDuration, setEditLessonDuration] = useState('')
+  const [editLessonDescription, setEditLessonDescription] = useState('')
 
   const [saving, setSaving] = useState(false)
 
@@ -144,21 +145,21 @@ export default function TemplatesPage() {
     }
   }
 
-  const handleAddTopic = async (event) => {
+  const handleAddLesson = async (event) => {
     event.preventDefault()
-    if (!selected || !newTopicTitle.trim()) return
+    if (!selected || !newLessonTitle.trim()) return
     setSaving(true)
     setError('')
     try {
-      const duration = newTopicDuration ? Number(newTopicDuration) : null
-      const updated = await addTemplateTopic(selected.id, {
-        title: newTopicTitle.trim(),
-        description: newTopicDescription.trim() || null,
+      const duration = newLessonDuration ? Number(newLessonDuration) : null
+      const updated = await addTemplateLesson(selected.id, {
+        title: newLessonTitle.trim(),
+        description: newLessonDescription.trim() || null,
         durationMinutes: duration && duration > 0 ? duration : null,
       })
       replaceTemplateInState(updated)
-      setNewTopicTitle('')
-      setNewTopicDescription('')
+      setNewLessonTitle('')
+      setNewLessonDescription('')
     } catch (err) {
       setError(err.message)
     } finally {
@@ -166,27 +167,27 @@ export default function TemplatesPage() {
     }
   }
 
-  const startEditTopic = (topic) => {
-    setEditingTopicId(topic.id)
-    setEditTopicTitle(topic.title)
-    setEditTopicDuration(topic.durationMinutes ? String(topic.durationMinutes) : '')
-    setEditTopicDescription(topic.description || '')
+  const startEditLesson = (lesson) => {
+    setEditingLessonId(lesson.id)
+    setEditLessonTitle(lesson.title)
+    setEditLessonDuration(lesson.durationMinutes ? String(lesson.durationMinutes) : '')
+    setEditLessonDescription(lesson.description || '')
   }
 
-  const handleSaveTopic = async (event) => {
+  const handleSaveLesson = async (event) => {
     event.preventDefault()
-    if (!selected || !editingTopicId || !editTopicTitle.trim()) return
+    if (!selected || !editingLessonId || !editLessonTitle.trim()) return
     setSaving(true)
     setError('')
     try {
-      const duration = editTopicDuration ? Number(editTopicDuration) : null
-      const updated = await updateTemplateTopic(selected.id, editingTopicId, {
-        title: editTopicTitle.trim(),
-        description: editTopicDescription.trim() || null,
+      const duration = editLessonDuration ? Number(editLessonDuration) : null
+      const updated = await updateTemplateLesson(selected.id, editingLessonId, {
+        title: editLessonTitle.trim(),
+        description: editLessonDescription.trim() || null,
         durationMinutes: duration && duration > 0 ? duration : null,
       })
       replaceTemplateInState(updated)
-      setEditingTopicId(null)
+      setEditingLessonId(null)
     } catch (err) {
       setError(err.message)
     } finally {
@@ -194,12 +195,12 @@ export default function TemplatesPage() {
     }
   }
 
-  const handleDeleteTopic = async (topicId) => {
+  const handleArchiveLesson = async (lessonId) => {
     if (!selected) return
     setSaving(true)
     setError('')
     try {
-      const updated = await deleteTemplateTopic(selected.id, topicId)
+      const updated = await archiveTemplateLesson(selected.id, lessonId)
       replaceTemplateInState(updated)
     } catch (err) {
       setError(err.message)
@@ -208,10 +209,24 @@ export default function TemplatesPage() {
     }
   }
 
-  const moveTopic = async (index, delta) => {
+  const handleRestoreLesson = async (lessonId) => {
+    if (!selected) return
+    setSaving(true)
+    setError('')
+    try {
+      const updated = await restoreTemplateLesson(selected.id, lessonId)
+      replaceTemplateInState(updated)
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const moveLesson = async (index, delta) => {
     if (!selected) return
     const target = index + delta
-    const list = [...selected.topics]
+    const list = [...selected.lessons]
     if (target < 0 || target >= list.length) return
     const [moved] = list.splice(index, 1)
     list.splice(target, 0, moved)
@@ -219,7 +234,7 @@ export default function TemplatesPage() {
     setSaving(true)
     setError('')
     try {
-      const updated = await reorderTemplateTopics(selected.id, list.map((t) => t.id))
+      const updated = await reorderTemplateLessons(selected.id, list.map((t) => t.id))
       replaceTemplateInState(updated)
     } catch (err) {
       setError(err.message)
@@ -289,11 +304,11 @@ export default function TemplatesPage() {
                       onClick={() => {
                         setSelectedId(tpl.id)
                         setEditingTemplate(false)
-                        setEditingTopicId(null)
+                        setEditingLessonId(null)
                       }}
                     >
                       <span className="entity-title">{tpl.title}</span>
-                      <span className="entity-meta">{tpl.topics.length} тем</span>
+                      <span className="entity-meta">{tpl.lessons.length} уроков</span>
                     </button>
                   </li>
                 ))}
@@ -317,7 +332,7 @@ export default function TemplatesPage() {
                     <div>
                       <h1 className="page-title">{selected.title}</h1>
                       <p className="card-hint">
-                        {selected.description || 'Описание не заполнено. Темы копируются в план ученика независимо.'}
+                        {selected.description || 'Описание не заполнено. Уроки попадают в курс ученика как ссылки: правка контента видна ученикам сразу.'}
                       </p>
                     </div>
                     <div className="action-group">
@@ -374,24 +389,24 @@ export default function TemplatesPage() {
 
               <section className="card">
                 <div className="section-head">
-                  <h2>Темы шаблона ({selected.topics.length})</h2>
+                  <h2>Уроки шаблона ({selected.lessons.length})</h2>
                 </div>
 
-                {selected.topics.length === 0 ? (
-                  <p className="empty-note">Добавьте первую тему курса в форме ниже.</p>
+                {selected.lessons.length === 0 ? (
+                  <p className="empty-note">Добавьте первый урок курса в форме ниже.</p>
                 ) : (
                   <ul className="curriculum-list">
-                    {selected.topics.map((topic, index) => (
-                      <li key={topic.id} className="curriculum-row">
-                        {editingTopicId === topic.id ? (
-                          <form className="stack-sm full-width" onSubmit={handleSaveTopic}>
+                    {selected.lessons.map((lesson, index) => (
+                      <li key={lesson.id} className={lesson.archived ? 'curriculum-row curriculum-row-archived' : 'curriculum-row'}>
+                        {editingLessonId === lesson.id ? (
+                          <form className="stack-sm full-width" onSubmit={handleSaveLesson}>
                             <div className="field-row">
                               <label className="field">
-                                <span>Название темы</span>
+                                <span>Название урока</span>
                                 <input
                                   type="text"
-                                  value={editTopicTitle}
-                                  onChange={(e) => setEditTopicTitle(e.target.value)}
+                                  value={editLessonTitle}
+                                  onChange={(e) => setEditLessonTitle(e.target.value)}
                                   required
                                 />
                               </label>
@@ -401,8 +416,8 @@ export default function TemplatesPage() {
                                   type="number"
                                   min="5"
                                   step="5"
-                                  value={editTopicDuration}
-                                  onChange={(e) => setEditTopicDuration(e.target.value)}
+                                  value={editLessonDuration}
+                                  onChange={(e) => setEditLessonDuration(e.target.value)}
                                 />
                               </label>
                             </div>
@@ -410,20 +425,20 @@ export default function TemplatesPage() {
                               <span>Описание</span>
                               <textarea
                                 rows={2}
-                                value={editTopicDescription}
-                                onChange={(e) => setEditTopicDescription(e.target.value)}
+                                value={editLessonDescription}
+                                onChange={(e) => setEditLessonDescription(e.target.value)}
                               />
                             </label>
                             <div className="modal-actions">
                               <button
                                 type="button"
                                 className="ghost-button"
-                                onClick={() => setEditingTopicId(null)}
+                                onClick={() => setEditingLessonId(null)}
                               >
                                 Отмена
                               </button>
                               <button type="submit" className="primary-button" disabled={saving}>
-                                Сохранить тему
+                                Сохранить урок
                               </button>
                             </div>
                           </form>
@@ -434,7 +449,7 @@ export default function TemplatesPage() {
                                 type="button"
                                 className="mini-btn"
                                 disabled={index === 0 || saving}
-                                onClick={() => moveTopic(index, -1)}
+                                onClick={() => moveLesson(index, -1)}
                                 title="Поднять выше"
                               >
                                 ↑
@@ -443,8 +458,8 @@ export default function TemplatesPage() {
                               <button
                                 type="button"
                                 className="mini-btn"
-                                disabled={index === selected.topics.length - 1 || saving}
-                                onClick={() => moveTopic(index, 1)}
+                                disabled={index === selected.lessons.length - 1 || saving}
+                                onClick={() => moveLesson(index, 1)}
                                 title="Опустить ниже"
                               >
                                 ↓
@@ -453,30 +468,37 @@ export default function TemplatesPage() {
 
                             <div className="curriculum-body">
                               <div className="curriculum-title-row">
-                                <strong>{topic.title}</strong>
-                                {topic.durationMinutes && (
-                                  <span className="meta-chip">{topic.durationMinutes} мин</span>
+                                <strong>{lesson.title}</strong>
+                                {lesson.archived && (
+                                  <span className="meta-chip meta-chip-muted">удалён из шаблона</span>
+                                )}
+                                {lesson.durationMinutes && (
+                                  <span className="meta-chip">{lesson.durationMinutes} мин</span>
                                 )}
                               </div>
-                              {topic.description && <p className="curriculum-desc">{topic.description}</p>}
+                              {lesson.description && <p className="curriculum-desc">{lesson.description}</p>}
                             </div>
 
                             <div className="action-group">
                               <button
                                 type="button"
                                 className="ghost-button"
-                                onClick={() => startEditTopic(topic)}
+                                onClick={() => startEditLesson(lesson)}
                                 disabled={saving}
                               >
                                 Изменить
                               </button>
                               <button
                                 type="button"
-                                className="danger-ghost-button"
-                                onClick={() => handleDeleteTopic(topic.id)}
+                                className={lesson.archived ? 'ghost-button' : 'danger-ghost-button'}
+                                onClick={() =>
+                                  lesson.archived
+                                    ? handleRestoreLesson(lesson.id)
+                                    : handleArchiveLesson(lesson.id)
+                                }
                                 disabled={saving}
                               >
-                                Удалить
+                                {lesson.archived ? 'Вернуть' : 'Удалить'}
                               </button>
                             </div>
                           </>
@@ -486,16 +508,16 @@ export default function TemplatesPage() {
                   </ul>
                 )}
 
-                <form className="add-box" onSubmit={handleAddTopic}>
-                  <h3>Добавить тему в шаблон</h3>
+                <form className="add-box" onSubmit={handleAddLesson}>
+                  <h3>Добавить урок в шаблон</h3>
                   <div className="field-row">
                     <label className="field">
-                      <span>Название темы</span>
+                      <span>Название урока</span>
                       <input
                         type="text"
                         placeholder="Например, Тригонометрические уравнения"
-                        value={newTopicTitle}
-                        onChange={(e) => setNewTopicTitle(e.target.value)}
+                        value={newLessonTitle}
+                        onChange={(e) => setNewLessonTitle(e.target.value)}
                         disabled={saving}
                         required
                       />
@@ -506,8 +528,8 @@ export default function TemplatesPage() {
                         type="number"
                         min="5"
                         step="5"
-                        value={newTopicDuration}
-                        onChange={(e) => setNewTopicDuration(e.target.value)}
+                        value={newLessonDuration}
+                        onChange={(e) => setNewLessonDuration(e.target.value)}
                         disabled={saving}
                       />
                     </label>
@@ -517,14 +539,14 @@ export default function TemplatesPage() {
                     <textarea
                       rows={2}
                       placeholder="Ключевые подтемы, задачи, методические заметки"
-                      value={newTopicDescription}
-                      onChange={(e) => setNewTopicDescription(e.target.value)}
+                      value={newLessonDescription}
+                      onChange={(e) => setNewLessonDescription(e.target.value)}
                       disabled={saving}
                     />
                   </label>
                   <div className="modal-actions">
                     <button type="submit" className="primary-button" disabled={saving}>
-                      + Добавить тему
+                      + Добавить урок
                     </button>
                   </div>
                 </form>
