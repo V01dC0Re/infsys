@@ -2,6 +2,7 @@ package com.infsys.schedule.application;
 
 import com.infsys.common.application.ConflictException;
 import com.infsys.common.application.ResourceNotFoundException;
+import com.infsys.identity.application.TutorLock;
 import com.infsys.identity.persistence.UserAccount;
 import com.infsys.identity.persistence.UserAccountRepository;
 import com.infsys.schedule.domain.LessonStatus;
@@ -24,20 +25,22 @@ public class ScheduleService {
 
     private final UserAccountRepository accounts;
     private final LessonRepository lessons;
+    private final TutorLock tutorLock;
     private final ZoneId zone;
 
     public ScheduleService(UserAccountRepository accounts,
                            LessonRepository lessons,
+                           TutorLock tutorLock,
                            @Value("${app.time-zone:Europe/Moscow}") String zone) {
         this.accounts = accounts;
         this.lessons = lessons;
+        this.tutorLock = tutorLock;
         this.zone = ZoneId.of(zone);
     }
 
     @Transactional
     public UserAccount lockTutor(long tutorId) {
-        return accounts.findByIdForUpdate(tutorId)
-                .orElseThrow(() -> new ResourceNotFoundException("Преподаватель не найден: " + tutorId));
+        return tutorLock.lock(tutorId);
     }
 
     public void validateInterval(Instant startAt, Instant endAt) {
@@ -69,12 +72,7 @@ public class ScheduleService {
 
     @Transactional(readOnly = true)
     public CalendarQueryResult findCalendarLessons(long tutorId, Instant from, Instant to, boolean includeCancelled) {
-        if (!to.isAfter(from)) {
-            throw new IllegalArgumentException("Конец диапазона должен быть позже начала");
-        }
-        if (Duration.between(from, to).toDays() > 31) {
-            throw new IllegalArgumentException("Диапазон календаря не может превышать 31 день");
-        }
+        RangeLimits.requireValidRange(from, to, "календаря");
         var tutor = accounts.findById(tutorId)
                 .orElseThrow(() -> new ResourceNotFoundException("Преподаватель не найден: " + tutorId));
         var loaded = lessons.findCalendarLessons(tutorId, from, to).stream()

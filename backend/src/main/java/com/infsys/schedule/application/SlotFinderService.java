@@ -37,18 +37,8 @@ public class SlotFinderService {
     }
 
     @Transactional(readOnly = true)
-    public List<FreeSlot> find(long tutorId, Instant from, Instant to, Duration length) {
-        return search(tutorId, from, to, length, null).slots();
-    }
-
-    @Transactional(readOnly = true)
     public SlotSearchResult search(long tutorId, Instant from, Instant to, Duration length, Long excludeLessonId) {
-        if (!to.isAfter(from)) {
-            throw new IllegalArgumentException("Конец диапазона должен быть позже начала");
-        }
-        if (Duration.between(from, to).toDays() > 31) {
-            throw new IllegalArgumentException("Диапазон поиска не может превышать 31 день");
-        }
+        RangeLimits.requireValidRange(from, to, "поиска");
         var tutor = accounts.findById(tutorId)
                 .orElseThrow(() -> new IllegalArgumentException("Преподаватель не найден"));
 
@@ -64,10 +54,6 @@ public class SlotFinderService {
         }
         var slots = finder.find(from, to, length, tutor.getBufferMinutes(), zone, workStart, workEnd, busy);
         return new SlotSearchResult(zone.getId(), tutor.getBufferMinutes(), workStart, workEnd, slots);
-    }
-
-    public ZoneId zone() {
-        return zone;
     }
 
     public record SlotSearchResult(String timeZone, int bufferMinutes, LocalTime workStart, LocalTime workEnd,

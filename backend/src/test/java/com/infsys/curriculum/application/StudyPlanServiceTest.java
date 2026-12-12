@@ -10,10 +10,10 @@ import com.infsys.curriculum.persistence.StudyPlan;
 import com.infsys.curriculum.persistence.StudyPlanRepository;
 import com.infsys.curriculum.persistence.TemplateTopic;
 import com.infsys.curriculum.persistence.TemplateTopicRepository;
+import com.infsys.identity.application.TutorLock;
 import com.infsys.identity.persistence.UserAccount;
 import com.infsys.schedule.application.LessonSummaryQueryService;
 import com.infsys.schedule.application.LessonSummaryQueryService.LessonBrief;
-import com.infsys.schedule.application.ScheduleService;
 import com.infsys.schedule.domain.LessonStatus;
 import com.infsys.students.application.StudentService;
 import com.infsys.students.application.StudentSummary;
@@ -47,7 +47,7 @@ class StudyPlanServiceTest {
     @Mock private CourseTemplateRepository templates;
     @Mock private TemplateTopicRepository templateTopics;
     @Mock private StudentService studentService;
-    @Mock private ScheduleService scheduleService;
+    @Mock private TutorLock tutorLock;
     @Mock private LessonSummaryQueryService lessonQueryService;
 
     private StudyPlanService service;
@@ -55,7 +55,7 @@ class StudyPlanServiceTest {
     @BeforeEach
     void setUp() {
         service = new StudyPlanService(studyPlans, planItems, templates, templateTopics,
-                studentService, scheduleService, lessonQueryService);
+                studentService, tutorLock, lessonQueryService);
     }
 
     @Test
@@ -98,7 +98,7 @@ class StudyPlanServiceTest {
 
     @Test
     void assignsAndPairsTopicsAndEnforcesPlanAndLessonConstraints() {
-        when(scheduleService.lockTutor(TUTOR_ID)).thenReturn(new UserAccount("t@e.t", "h"));
+        when(tutorLock.lock(TUTOR_ID)).thenReturn(new UserAccount("t@e.t", "h"));
         var lesson = new LessonBrief(LESSON_ID, STUDENT_ID,
                 Instant.parse("2035-03-05T07:00:00Z"),
                 Instant.parse("2035-03-05T08:00:00Z"),
@@ -139,7 +139,7 @@ class StudyPlanServiceTest {
 
     @Test
     void rejectsAssigningTopicsToCompletedLesson() {
-        when(scheduleService.lockTutor(TUTOR_ID)).thenReturn(new UserAccount("t@e.t", "h"));
+        when(tutorLock.lock(TUTOR_ID)).thenReturn(new UserAccount("t@e.t", "h"));
         when(lessonQueryService.requireOwned(TUTOR_ID, LESSON_ID))
                 .thenReturn(new LessonBrief(LESSON_ID, STUDENT_ID,
                         Instant.parse("2035-03-05T07:00:00Z"),

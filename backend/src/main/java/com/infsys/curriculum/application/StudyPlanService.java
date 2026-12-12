@@ -11,9 +11,9 @@ import com.infsys.curriculum.persistence.PlanItemRepository;
 import com.infsys.curriculum.persistence.StudyPlan;
 import com.infsys.curriculum.persistence.StudyPlanRepository;
 import com.infsys.curriculum.persistence.TemplateTopicRepository;
+import com.infsys.identity.application.TutorLock;
 import com.infsys.schedule.application.LessonSummaryQueryService;
 import com.infsys.schedule.application.LessonSummaryQueryService.LessonBrief;
-import com.infsys.schedule.application.ScheduleService;
 import com.infsys.schedule.domain.LessonStatus;
 import com.infsys.students.application.StudentService;
 import org.springframework.stereotype.Service;
@@ -37,7 +37,7 @@ public class StudyPlanService {
     private final CourseTemplateRepository templates;
     private final TemplateTopicRepository templateTopics;
     private final StudentService studentService;
-    private final ScheduleService scheduleService;
+    private final TutorLock tutorLock;
     private final LessonSummaryQueryService lessonQueryService;
 
     public StudyPlanService(StudyPlanRepository studyPlans,
@@ -45,14 +45,14 @@ public class StudyPlanService {
                             CourseTemplateRepository templates,
                             TemplateTopicRepository templateTopics,
                             StudentService studentService,
-                            ScheduleService scheduleService,
+                            TutorLock tutorLock,
                             LessonSummaryQueryService lessonQueryService) {
         this.studyPlans = studyPlans;
         this.planItems = planItems;
         this.templates = templates;
         this.templateTopics = templateTopics;
         this.studentService = studentService;
-        this.scheduleService = scheduleService;
+        this.tutorLock = tutorLock;
         this.lessonQueryService = lessonQueryService;
     }
 
@@ -87,6 +87,7 @@ public class StudyPlanService {
 
     @Transactional
     public StudyPlanView createPlan(long tutorId, long studentId, Long templateId, String title) {
+        tutorLock.lock(tutorId);
         studentService.requireOwned(tutorId, studentId);
         String resolvedTitle;
         List<PlanItem> createdItems = new ArrayList<>();
@@ -126,7 +127,7 @@ public class StudyPlanService {
 
     @Transactional
     public void deletePlan(long tutorId, long planId) {
-        scheduleService.lockTutor(tutorId);
+        tutorLock.lock(tutorId);
         var plan = requireOwnedPlan(tutorId, planId);
         studyPlans.delete(plan);
     }
@@ -137,6 +138,7 @@ public class StudyPlanService {
                                  String title,
                                  String description,
                                  TopicPriority priority) {
+        tutorLock.lock(tutorId);
         var plan = requireOwnedPlan(tutorId, planId);
         var existing = planItems.findByStudyPlanIdOrderByPosition(planId);
         var nextPos = existing.isEmpty() ? 0 : existing.get(existing.size() - 1).getPosition() + 1;
@@ -157,6 +159,7 @@ public class StudyPlanService {
                                     String description,
                                     TopicPriority priority,
                                     boolean completed) {
+        tutorLock.lock(tutorId);
         var plan = requireOwnedPlan(tutorId, planId);
         var item = requirePlanItem(planId, itemId);
         item.setTitle(normalizeRequired(title, "Укажите название темы"));
@@ -170,7 +173,7 @@ public class StudyPlanService {
 
     @Transactional
     public StudyPlanView deleteItem(long tutorId, long planId, long itemId) {
-        scheduleService.lockTutor(tutorId);
+        tutorLock.lock(tutorId);
         var plan = requireOwnedPlan(tutorId, planId);
         var item = requirePlanItem(planId, itemId);
         var oldLessonId = item.getLessonId();
@@ -192,6 +195,7 @@ public class StudyPlanService {
 
     @Transactional
     public StudyPlanView reorderItems(long tutorId, long planId, List<Long> orderedItemIds) {
+        tutorLock.lock(tutorId);
         var plan = requireOwnedPlan(tutorId, planId);
         var existing = planItems.findByStudyPlanIdOrderByPosition(planId);
         if (orderedItemIds == null || orderedItemIds.size() != existing.size()
@@ -222,7 +226,7 @@ public class StudyPlanService {
 
     @Transactional
     public List<LessonTopicSummary> assignLessonTopics(long tutorId, long lessonId, List<Long> orderedItemIds) {
-        scheduleService.lockTutor(tutorId);
+        tutorLock.lock(tutorId);
         var lesson = lessonQueryService.requireOwned(tutorId, lessonId);
         requireMutableLessonStatus(lesson);
 
@@ -295,7 +299,7 @@ public class StudyPlanService {
 
     @Transactional
     public StudyPlanView assignSingleTopicToLesson(long tutorId, long planId, long itemId, Long lessonId) {
-        scheduleService.lockTutor(tutorId);
+        tutorLock.lock(tutorId);
         var plan = requireOwnedPlan(tutorId, planId);
         var item = requirePlanItem(planId, itemId);
 
@@ -340,7 +344,7 @@ public class StudyPlanService {
 
     @Transactional
     public StudyPlanView pairAdjacentTopicsOnLesson(long tutorId, long planId, long firstItemId, long lessonId) {
-        scheduleService.lockTutor(tutorId);
+        tutorLock.lock(tutorId);
         var plan = requireOwnedPlan(tutorId, planId);
         var items = planItems.findByStudyPlanIdOrderByPosition(planId);
         int index = -1;

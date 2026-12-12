@@ -5,6 +5,7 @@ import com.infsys.curriculum.persistence.CourseTemplate;
 import com.infsys.curriculum.persistence.CourseTemplateRepository;
 import com.infsys.curriculum.persistence.TemplateTopic;
 import com.infsys.curriculum.persistence.TemplateTopicRepository;
+import com.infsys.identity.application.TutorLock;
 import com.infsys.identity.persistence.UserAccountRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -23,13 +24,16 @@ public class CourseTemplateService {
     private final CourseTemplateRepository templates;
     private final TemplateTopicRepository topics;
     private final UserAccountRepository accounts;
+    private final TutorLock tutorLock;
 
     public CourseTemplateService(CourseTemplateRepository templates,
                                  TemplateTopicRepository topics,
-                                 UserAccountRepository accounts) {
+                                 UserAccountRepository accounts,
+                                 TutorLock tutorLock) {
         this.templates = templates;
         this.topics = topics;
         this.accounts = accounts;
+        this.tutorLock = tutorLock;
     }
 
     @Transactional(readOnly = true)
@@ -78,6 +82,7 @@ public class CourseTemplateService {
 
     @Transactional
     public void deleteTemplate(long tutorId, long templateId) {
+        tutorLock.lock(tutorId);
         var template = requireOwnedTemplate(tutorId, templateId);
         templates.delete(template);
     }
@@ -88,6 +93,7 @@ public class CourseTemplateService {
                                        String title,
                                        String description,
                                        Integer durationMinutes) {
+        tutorLock.lock(tutorId);
         var template = requireOwnedTemplate(tutorId, templateId);
         validateDuration(durationMinutes);
         var existing = topics.findByTemplateIdOrderByPosition(templateId);
@@ -125,6 +131,7 @@ public class CourseTemplateService {
 
     @Transactional
     public CourseTemplateView deleteTopic(long tutorId, long templateId, long topicId) {
+        tutorLock.lock(tutorId);
         var template = requireOwnedTemplate(tutorId, templateId);
         var topic = topics.findByIdAndTemplateId(topicId, templateId)
                 .orElseThrow(() -> new ResourceNotFoundException("Тема шаблона не найдена: " + topicId));
@@ -141,6 +148,7 @@ public class CourseTemplateService {
 
     @Transactional
     public CourseTemplateView reorderTopics(long tutorId, long templateId, List<Long> orderedTopicIds) {
+        tutorLock.lock(tutorId);
         var template = requireOwnedTemplate(tutorId, templateId);
         var existing = topics.findByTemplateIdOrderByPosition(templateId);
         if (orderedTopicIds == null || orderedTopicIds.size() != existing.size()

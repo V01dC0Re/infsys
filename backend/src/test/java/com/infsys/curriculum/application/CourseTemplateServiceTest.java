@@ -4,6 +4,7 @@ import com.infsys.curriculum.persistence.CourseTemplate;
 import com.infsys.curriculum.persistence.CourseTemplateRepository;
 import com.infsys.curriculum.persistence.TemplateTopic;
 import com.infsys.curriculum.persistence.TemplateTopicRepository;
+import com.infsys.identity.application.TutorLock;
 import com.infsys.identity.persistence.UserAccountRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -30,12 +31,13 @@ class CourseTemplateServiceTest {
     @Mock private CourseTemplateRepository templates;
     @Mock private TemplateTopicRepository topics;
     @Mock private UserAccountRepository accounts;
+    @Mock private TutorLock tutorLock;
 
     private CourseTemplateService service;
 
     @BeforeEach
     void setUp() {
-        service = new CourseTemplateService(templates, topics, accounts);
+        service = new CourseTemplateService(templates, topics, accounts, tutorLock);
     }
 
     @Test

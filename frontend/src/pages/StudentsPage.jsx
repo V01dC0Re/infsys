@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import {
   addPlanItem,
@@ -37,7 +37,12 @@ export default function StudentsPage() {
   )
 
   const [curriculum, setCurriculum] = useState({ plans: [], upcomingLessons: [] })
+  const [curriculumStudentId, setCurriculumStudentId] = useState(null)
   const [activePlanId, setActivePlanId] = useState(null)
+
+  const curriculumRequestId = useRef(0)
+  const selectedStudentIdRef = useRef(selectedStudentId)
+  selectedStudentIdRef.current = selectedStudentId
 
   const [loadingList, setLoadingList] = useState(true)
   const [loadingPlan, setLoadingPlan] = useState(false)
@@ -81,8 +86,12 @@ export default function StudentsPage() {
   const [lessonSelections, setLessonSelections] = useState({})
 
   useEffect(() => {
-    if (routeStudentId) {
-      setSelectedStudentId(Number(routeStudentId))
+    if (!routeStudentId) {
+      return
+    }
+    const parsed = Number(routeStudentId)
+    if (Number.isFinite(parsed) && parsed > 0) {
+      setSelectedStudentId(parsed)
     }
   }, [routeStudentId])
 
@@ -93,67 +102,85 @@ export default function StudentsPage() {
         const list = studentsRes.students || []
         setStudents(list)
         setTemplates(templatesRes.templates || [])
-        setSelectedStudentId((prev) => {
-          if (prev && list.some((s) => s.id === prev)) return prev
-          return list[0]?.id ?? null
-        })
+        const current = selectedStudentIdRef.current
+        const next = current && list.some((s) => s.id === current) ? current : list[0]?.id ?? null
+        if (next !== current) {
+          setSelectedStudentId(next)
+          navigate(next ? `/students/${next}` : '/students', { replace: true })
+        }
       })
       .catch((err) => setError(err.message))
       .finally(() => setLoadingList(false))
-  }, [])
+  }, [navigate])
 
-  const loadCurriculum = async (studentId, preferPlanId = null) => {
+  const loadCurriculum = useCallback(async (studentId, preferPlanId = null) => {
+    const requestId = ++curriculumRequestId.current
     if (!studentId) {
       setCurriculum({ plans: [], upcomingLessons: [] })
+      setCurriculumStudentId(null)
       setActivePlanId(null)
+      setLessonSelections({})
       return
     }
     setLoadingPlan(true)
     setError('')
     try {
       const res = await fetchStudentCurriculum(studentId)
+      if (requestId !== curriculumRequestId.current) {
+        return
+      }
       const plans = res.plans || []
       const upcomingLessons = res.upcomingLessons || []
       setCurriculum({ plans, upcomingLessons })
+      setCurriculumStudentId(studentId)
       setActivePlanId((prev) => {
         const target = preferPlanId ?? prev
         if (target && plans.some((p) => p.id === target)) return target
         return plans[0]?.id ?? null
       })
       if (upcomingLessons.length > 0) {
+        const upcomingIds = new Set(upcomingLessons.map((lesson) => String(lesson.id)))
         const defaultLessonId = String(upcomingLessons[0].id)
         setLessonSelections((prev) => {
-          const next = { ...prev }
+          const next = {}
           for (const plan of plans) {
             for (const item of plan.items) {
-              if (!next[item.id]) next[item.id] = defaultLessonId
+              const previous = prev[item.id]
+              next[item.id] = previous && upcomingIds.has(previous) ? previous : defaultLessonId
             }
           }
           return next
         })
+      } else {
+        setLessonSelections({})
       }
     } catch (err) {
+      if (requestId !== curriculumRequestId.current) {
+        return
+      }
       setError(err.message)
+      setCurriculum({ plans: [], upcomingLessons: [] })
+      setCurriculumStudentId(null)
+      setActivePlanId(null)
+      setLessonSelections({})
     } finally {
-      setLoadingPlan(false)
+      if (requestId === curriculumRequestId.current) {
+        setLoadingPlan(false)
+      }
     }
-  }
+  }, [])
 
   useEffect(() => {
     setEditingStudent(false)
     setCreatingPlan(false)
     setRenamingPlan(false)
     setEditingItemId(null)
-    if (selectedStudentId) {
-      loadCurriculum(selectedStudentId)
-    } else {
-      setCurriculum({ plans: [], upcomingLessons: [] })
-      setActivePlanId(null)
-    }
-  }, [selectedStudentId])
+    loadCurriculum(selectedStudentId)
+  }, [selectedStudentId, loadCurriculum])
 
   const selectedStudent = students.find((s) => s.id === selectedStudentId) || null
-  const activePlan = curriculum.plans.find((p) => p.id === activePlanId) || null
+  const currentCurriculum = curriculumStudentId === selectedStudentId ? curriculum : null
+  const activePlan = currentCurriculum?.plans.find((p) => p.id === activePlanId) || null
 
   const replacePlanInState = (updatedPlan) => {
     setCurriculum((prev) => ({
@@ -225,12 +252,16 @@ export default function StudentsPage() {
 
   const handleDeleteStudent = async () => {
     if (!selectedStudent) return
+    const deletedId = selectedStudent.id
     setSaving(true)
     setError('')
     try {
-      await deleteStudent(selectedStudent.id)
-      const remaining = students.filter((s) => s.id !== selectedStudent.id)
+      await deleteStudent(deletedId)
+      const remaining = students.filter((s) => s.id !== deletedId)
       setStudents(remaining)
+      if (selectedStudentIdRef.current !== deletedId) {
+        return
+      }
       const nextId = remaining[0]?.id ?? null
       setSelectedStudentId(nextId)
       navigate(nextId ? `/students/${nextId}` : '/students', { replace: true })
@@ -244,17 +275,21 @@ export default function StudentsPage() {
   const handleCreatePlan = async (event) => {
     event.preventDefault()
     if (!selectedStudent) return
+    const studentId = selectedStudent.id
     setSaving(true)
     setError('')
     try {
-      const created = await createStudyPlan(selectedStudent.id, {
+      const created = await createStudyPlan(studentId, {
         templateId: newPlanTemplateId ? Number(newPlanTemplateId) : null,
         title: newPlanTitle.trim() || null,
       })
+      if (selectedStudentIdRef.current !== studentId) {
+        return
+      }
       setCreatingPlan(false)
       setNewPlanTemplateId('')
       setNewPlanTitle('')
-      await loadCurriculum(selectedStudent.id, created.id)
+      await loadCurriculum(studentId, created.id)
     } catch (err) {
       setError(err.message)
     } finally {
@@ -280,11 +315,14 @@ export default function StudentsPage() {
 
   const handleDeletePlan = async () => {
     if (!activePlan || !selectedStudent) return
+    const studentId = selectedStudent.id
     setSaving(true)
     setError('')
     try {
       await deleteStudyPlan(activePlan.id)
-      await loadCurriculum(selectedStudent.id)
+      if (selectedStudentIdRef.current === studentId) {
+        await loadCurriculum(studentId)
+      }
     } catch (err) {
       setError(err.message)
     } finally {
@@ -412,7 +450,7 @@ export default function StudentsPage() {
 
   const handlePairAdjacent = async (itemId) => {
     if (!activePlan) return
-    const lessonId = lessonSelections[itemId] || curriculum.upcomingLessons[0]?.id
+    const lessonId = lessonSelections[itemId] || currentCurriculum?.upcomingLessons[0]?.id
     if (!lessonId) {
       setError('Сначала создайте в календаре предстоящий урок для этого ученика')
       return
@@ -619,7 +657,7 @@ export default function StudentsPage() {
 
               <section className="card">
                 <div className="section-head">
-                  <h2>Учебные планы ({curriculum.plans.length})</h2>
+                  <h2>Учебные планы ({currentCurriculum?.plans.length ?? 0})</h2>
                   <button
                     type="button"
                     className="primary-button"
@@ -667,16 +705,16 @@ export default function StudentsPage() {
                   </form>
                 )}
 
-                {loadingPlan ? (
+                {loadingPlan || !currentCurriculum ? (
                   <p className="empty-note">Загружаю учебные планы…</p>
-                ) : curriculum.plans.length === 0 ? (
+                ) : currentCurriculum.plans.length === 0 ? (
                   <p className="empty-note">
                     У ученика пока нет индивидуальных планов. Создайте план с нуля или скопируйте мастер-шаблон.
                   </p>
                 ) : (
                   <>
                     <div className="plan-tabs">
-                      {curriculum.plans.map((plan) => (
+                      {currentCurriculum.plans.map((plan) => (
                         <button
                           key={plan.id}
                           type="button"
@@ -755,7 +793,7 @@ export default function StudentsPage() {
                                 TOPIC_PRIORITY_META[item.priority] || TOPIC_PRIORITY_META.STANDARD
                               const hasNext = index + 1 < activePlan.items.length
                               const selectedLesson =
-                                lessonSelections[item.id] || curriculum.upcomingLessons[0]?.id || ''
+                                lessonSelections[item.id] || currentCurriculum.upcomingLessons[0]?.id || ''
 
                               return (
                                 <li key={item.id} className="curriculum-row curriculum-row-col">
@@ -893,7 +931,7 @@ export default function StudentsPage() {
                                               Снять с урока
                                             </button>
                                           </div>
-                                        ) : curriculum.upcomingLessons.length === 0 ? (
+                                        ) : currentCurriculum.upcomingLessons.length === 0 ? (
                                           <span className="empty-note">
                                             Нет предстоящих уроков для назначения — создайте урок в календаре.
                                           </span>
@@ -909,7 +947,7 @@ export default function StudentsPage() {
                                               }
                                               disabled={saving}
                                             >
-                                              {curriculum.upcomingLessons.map((les) => (
+                                              {currentCurriculum.upcomingLessons.map((les) => (
                                                 <option key={les.id} value={les.id}>
                                                   {formatShortDateTime(les.startAt, les.endAt)}
                                                 </option>

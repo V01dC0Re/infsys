@@ -4,6 +4,7 @@ import com.infsys.common.application.ConflictException;
 import com.infsys.common.application.ResourceNotFoundException;
 import com.infsys.curriculum.application.LessonTopicSummary;
 import com.infsys.curriculum.application.LessonTopicsQueryService;
+import com.infsys.identity.application.TutorLock;
 import com.infsys.identity.persistence.UserAccount;
 import com.infsys.identity.persistence.UserAccountRepository;
 import com.infsys.schedule.domain.LessonStatus;
@@ -56,7 +57,8 @@ class LessonApplicationServiceTest {
 
     @BeforeEach
     void setUp() {
-        var scheduleService = new ScheduleService(accounts, lessons, "Europe/Moscow");
+        var tutorLock = new TutorLock(accounts);
+        var scheduleService = new ScheduleService(accounts, lessons, tutorLock, "Europe/Moscow");
         service = new LessonApplicationService(scheduleService, lessons, lessonCancellation,
                 studentService, topicsQueryService);
         tutor = new UserAccount("tutor@example.test", "hash");
