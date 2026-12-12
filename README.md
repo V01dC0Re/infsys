@@ -117,3 +117,20 @@ JAVA_HOME=/usr/lib/jvm/java-17-openjdk mvn -f backend/pom.xml test
 
 Интеграционные тесты (`PersistenceTest`, `*IntegrationTest`) пропускаются без
 `PERSISTENCE_TEST_DB_URL`; подробности — в [docs/backend-guide.md](docs/backend-guide.md).
+
+Чтобы прогнать их на отдельной базе, не задевая рабочие данные:
+
+```bash
+docker exec infsys-postgres psql -U infsys -d postgres -c "CREATE DATABASE infsys_test OWNER infsys;"
+PERSISTENCE_TEST_DB_URL=jdbc:postgresql://localhost:5433/infsys_test \
+PERSISTENCE_TEST_DB_USERNAME=infsys PERSISTENCE_TEST_DB_PASSWORD=infsys \
+JAVA_HOME=/usr/lib/jvm/java-17-openjdk mvn -f backend/pom.xml test
+```
+
+Фронтенд:
+
+```bash
+npm --prefix frontend test    # Vitest + Testing Library
+npm --prefix frontend lint    # ESLint
+npm --prefix frontend run build
+```

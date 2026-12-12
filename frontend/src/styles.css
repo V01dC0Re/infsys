@@ -703,6 +703,7 @@ button {
   max-width: 500px;
   max-height: 90vh;
   overflow-y: auto;
+  overflow-x: hidden;
   background: var(--surface);
   border: 1px solid var(--line);
   border-radius: 14px;
@@ -718,16 +719,22 @@ button {
   border-bottom: 1px solid var(--line);
 }
 
+.modal-header > div {
+  min-width: 0;
+}
+
 .modal-header h2 {
   margin: 0;
   font-size: 18px;
   font-weight: 650;
+  overflow-wrap: anywhere;
 }
 
 .modal-sub {
   margin: 4px 0 0;
   font-size: 13px;
   color: var(--muted);
+  overflow-wrap: anywhere;
 }
 
 .modal-body {
@@ -743,6 +750,7 @@ button {
   justify-content: space-between;
   gap: 10px;
   margin: 0;
+  overflow-wrap: anywhere;
 }
 
 .alert-action {
@@ -859,7 +867,7 @@ button {
 
 .topic-item {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 8px;
   padding: 8px 10px;
   background: var(--canvas);
@@ -869,13 +877,18 @@ button {
 }
 
 .topic-pos {
+  flex: none;
   font-size: 11px;
   font-weight: 600;
   color: var(--accent);
 }
 
+/* min-width: 0 обязателен: без него flex-элемент не сжимается меньше
+   своего содержимого и длинное слово вылезает за карточку. */
 .topic-title {
   flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .topic-done {
@@ -884,6 +897,7 @@ button {
 }
 
 .topic-flag {
+  flex: none;
   font-size: 11px;
   color: var(--free);
 }
@@ -968,6 +982,13 @@ button {
   justify-content: space-between;
   gap: 12px;
   flex-wrap: wrap;
+  min-width: 0;
+}
+
+.lesson-links-row .link-button,
+.lesson-links-row .inline-link {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .stack-sm {
@@ -1178,6 +1199,7 @@ button {
   font-size: 12px;
   line-height: 1.45;
   color: var(--muted);
+  overflow-wrap: anywhere;
 }
 
 .meta-chip {
@@ -1296,12 +1318,15 @@ button {
   display: flex;
   flex-direction: column;
   gap: 3px;
+  min-width: 0;
   font-size: 13px;
+  overflow-wrap: anywhere;
 }
 
 .picker-meta {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 8px;
 }
 
