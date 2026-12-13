@@ -9,6 +9,9 @@
 #   ./run.sh logs       показать логи backend и frontend
 #   ./run.sh backend    только backend
 #   ./run.sh frontend   только frontend
+#   ./run.sh reset      очистить данные (схема и миграции остаются)
+#   ./run.sh seed       наполнить демо-данными (нужна пустая база)
+#   ./run.sh demo       reset + seed
 
 set -euo pipefail
 
@@ -79,6 +82,34 @@ start_db() {
     fi
     docker compose -f "$ROOT/docker-compose.yml" up -d postgres >/dev/null
     wait_for 'PostgreSQL (5433)' 5433 60 || exit 1
+}
+
+# Выполняет SQL-файл из db/ в текущей базе через контейнер.
+psql_file() {
+    local file="$1"
+    if ! command -v docker >/dev/null 2>&1; then
+        echo "✗ docker не найден: примените файл сами — psql -U infsys -d infsys < $file"
+        exit 1
+    fi
+    start_db
+    docker exec -i infsys-postgres psql -v ON_ERROR_STOP=1 -q -U infsys -d infsys -f - < "$file"
+}
+
+reset_data() {
+    echo '→ Очищаю данные приложения'
+    psql_file "$ROOT/db/reset.sql"
+    echo '  готово: все таблицы пусты, схема и миграции на месте'
+}
+
+seed_data() {
+    echo '→ Наполняю демо-данными'
+    psql_file "$ROOT/db/seed.sql" >/dev/null
+    docker exec infsys-postgres psql -t -A -U infsys -d infsys -c "
+        select '  учеников ' || (select count(*) from student_profiles)
+            || ', шаблонов ' || (select count(*) from course_templates)
+            || ', уроков шаблона ' || (select count(*) from template_lessons)
+            || ', курсов ' || (select count(*) from student_courses)
+            || ', занятий ' || (select count(*) from lessons);"
 }
 
 stop_db() {
@@ -185,6 +216,16 @@ case "${1:-start}" in
         ;;
     db-stop)
         stop_db
+        ;;
+    reset)
+        reset_data
+        ;;
+    seed)
+        seed_data
+        ;;
+    demo)
+        reset_data
+        seed_data
         ;;
     *)
         sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'

@@ -41,8 +41,7 @@ com.infsys
 ├── InfsysApplication.java        точка входа
 ├── common/                       инфраструктура, не предметная область
 │   ├── api/ApiExceptionHandler   исключения → HTTP-коды
-│   ├── config/SecurityConfig     демо-режим без авторизации
-│   └── demo/DemoDataInitializer  наполнение пустой БД
+│   └── config/SecurityConfig     демо-режим без авторизации, часы приложения
 ├── identity/                     учётные записи
 ├── students/                     профили учеников
 ├── schedule/                     расписание ← здесь рабочая логика
@@ -154,9 +153,9 @@ Security закрыл бы API сгенерированным паролем. П
 **`ApiExceptionHandler`** — `IllegalArgumentException` → 400, `IllegalStateException` → 409,
 тело `{"message": "..."}`. Фронтенд показывает этот текст пользователю.
 
-**`DemoDataInitializer`** — `ApplicationRunner`, срабатывает при старте. Если
-`user_accounts` пуста, создаёт преподавателя, двух учеников, шаблон с темами и три урока.
-На заполненной БД молча пропускается.
+**Автонаполнения при старте больше нет.** Данные для демонстрации лежат в
+`db/seed.sql` и применяются явно: `./run.sh demo` (очистка + наполнение).
+Backend на старте ничего не создаёт, поэтому повторный запуск не дублирует строк.
 
 ## База данных
 
@@ -168,6 +167,8 @@ Security закрыл бы API сгенерированным паролем. П
 | `db/migration/V4__lesson_overlap_sqlstate.sql` | Отдельный SQLSTATE `PZ001` для конфликта слотов |
 | `db/migration/V5__compact_cancelled_lesson_topics.sql` | Плотные `lesson_position` при переносе тем |
 | `db/migration/V6__course_inheritance.sql` | Модель «своя структура, живой контент»: `template_lessons`, `student_courses`, `student_lessons`, `hidden_template_lessons` |
+| `db/reset.sql` | Очистка всех таблиц с `RESTART IDENTITY` (кроме `flyway_schema_history`) |
+| `db/seed.sql` | Демо-набор: 8 учеников, 4 шаблона с 14 уроками, 10 курсов, 17 занятий; только в пустую базу |
 
 **Модель курса ученика** — `docs/course-inheritance.md`. Коротко: структура копируется один раз
 (уроки курса — ссылки на уроки шаблона), контент читается из шаблона с наложением разреженного

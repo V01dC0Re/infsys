@@ -74,7 +74,7 @@
 - [StudentProfile.java](../backend/src/main/java/com/infsys/students/persistence/StudentProfile.java): добавлено поле `boardUrl` и методы доступа.
 - [CourseTemplate.java](../backend/src/main/java/com/infsys/curriculum/persistence/CourseTemplate.java): добавлено поле `description` и конструктор с описанием.
 - [StudyPlan.java](../backend/src/main/java/com/infsys/curriculum/persistence/StudyPlan.java): добавлено поле `title` (по умолчанию `'Учебный план'`) и 3-аргументный конструктор.
-- [DemoDataInitializer.java](../backend/src/main/java/com/infsys/common/demo/DemoDataInitializer.java): демо-шаблон «Алгебра: базовый курс» дополнен описанием, а учебный план Анны создаётся с названием «Алгебра: базовый курс».
+- `DemoDataInitializer` заменён SQL-скриптами `db/reset.sql` и `db/seed.sql` (команды `./run.sh reset|seed|demo`);
 
 ### Соблюдение инвариантов `V1` и `V2` на уровне сервисов
 
