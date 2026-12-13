@@ -3,8 +3,6 @@ package com.infsys.curriculum.persistence;
 import com.infsys.curriculum.domain.StudentLessonState;
 import jakarta.persistence.*;
 
-import java.time.Instant;
-
 /**
  * Урок ученика (StudentLesson): одна строка = один урок в списке ученика.
  *
@@ -14,8 +12,8 @@ import java.time.Instant;
  * из шаблона, значение — переопределено. Снимок заполняется один раз при
  * прохождении и с этого момента заменяет и оверлей, и шаблон.
  *
- * <p>{@code position} живёт независимо от шаблона, {@code priority} —
- * организация списка, а не контент.
+ * <p>{@code position} живёт независимо от шаблона: это организация списка,
+ * а не контент.
  */
 @Entity
 @Table(name = "student_lessons")
@@ -30,17 +28,12 @@ public class StudentLesson {
     private short lessonPosition;
     @Column(nullable = false)
     private int position;
-    @Column(nullable = false)
-    private int priority;
     @Enumerated(EnumType.STRING) @Column(nullable = false)
     private StudentLessonState state = StudentLessonState.PLANNED;
     private String overrideTitle;
     private String overrideDescription;
-    private Integer overrideDurationMinutes;
     private String snapshotTitle;
     private String snapshotDescription;
-    private Integer snapshotDurationMinutes;
-    private Instant lastViewedAt;
 
     protected StudentLesson() {}
 
@@ -57,20 +50,15 @@ public class StudentLesson {
     public Long getLessonId() { return lessonId; }
     public short getLessonPosition() { return lessonPosition; }
     public int getPosition() { return position; }
-    public int getPriority() { return priority; }
     public StudentLessonState getState() { return state; }
     public String getOverrideTitle() { return overrideTitle; }
     public String getOverrideDescription() { return overrideDescription; }
-    public Integer getOverrideDurationMinutes() { return overrideDurationMinutes; }
     public String getSnapshotTitle() { return snapshotTitle; }
     public String getSnapshotDescription() { return snapshotDescription; }
-    public Integer getSnapshotDurationMinutes() { return snapshotDurationMinutes; }
-    public Instant getLastViewedAt() { return lastViewedAt; }
 
     public boolean isDone() { return state == StudentLessonState.DONE; }
 
     public void setPosition(int position) { this.position = position; }
-    public void setPriority(int priority) { this.priority = priority; }
 
     /**
      * Пофайловая запись оверлея (§4.3): меняется только то поле, которое
@@ -80,15 +68,12 @@ public class StudentLesson {
      */
     public void overrideTitle(String value) { this.overrideTitle = value; }
     public void overrideDescription(String value) { this.overrideDescription = value; }
-    public void overrideDurationMinutes(Integer value) { this.overrideDurationMinutes = value; }
     public void resetTitle() { this.overrideTitle = null; }
     public void resetDescription() { this.overrideDescription = null; }
-    public void resetDurationMinutes() { this.overrideDurationMinutes = null; }
 
     public void resetOverride() {
         this.overrideTitle = null;
         this.overrideDescription = null;
-        this.overrideDurationMinutes = null;
     }
 
     /** Отвязка от шаблона: урок становится собственным (§4.8). */
@@ -105,17 +90,13 @@ public class StudentLesson {
      * Прохождение урока: контент замораживается снимком, состояние — DONE.
      * Переопределения становятся недоступны, поэтому записи в них больше нет.
      */
-    public void complete(String snapshotTitle, String snapshotDescription, Integer snapshotDurationMinutes) {
+    public void complete(String snapshotTitle, String snapshotDescription) {
         this.snapshotTitle = snapshotTitle;
         this.snapshotDescription = snapshotDescription;
-        this.snapshotDurationMinutes = snapshotDurationMinutes;
         this.state = StudentLessonState.DONE;
         this.overrideTitle = null;
         this.overrideDescription = null;
-        this.overrideDurationMinutes = null;
     }
-
-    public void markViewed(Instant viewedAt) { this.lastViewedAt = viewedAt; }
 
     public void assignToLesson(long lessonId, short lessonPosition) {
         this.lessonId = lessonId;

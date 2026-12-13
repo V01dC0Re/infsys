@@ -13,7 +13,6 @@ public class StudentProfile {
     private String firstName;
     private String lastName;
     private String notes;
-    private String boardUrl;
 
     protected StudentProfile() {}
 
@@ -27,9 +26,7 @@ public class StudentProfile {
     public String getFirstName() { return firstName; }
     public String getLastName() { return lastName; }
     public String getNotes() { return notes; }
-    public String getBoardUrl() { return boardUrl; }
     public void setFirstName(String firstName) { this.firstName = firstName; }
     public void setLastName(String lastName) { this.lastName = lastName; }
     public void setNotes(String notes) { this.notes = notes; }
-    public void setBoardUrl(String boardUrl) { this.boardUrl = boardUrl; }
 }

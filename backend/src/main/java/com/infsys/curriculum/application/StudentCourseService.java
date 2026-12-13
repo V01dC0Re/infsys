@@ -5,7 +5,6 @@ import com.infsys.common.application.ResourceNotFoundException;
 import com.infsys.curriculum.domain.LessonContent;
 import com.infsys.curriculum.domain.LessonContentResolver;
 import com.infsys.curriculum.domain.StudentLessonState;
-import com.infsys.curriculum.domain.TopicPriority;
 import com.infsys.curriculum.persistence.CourseTemplate;
 import com.infsys.curriculum.persistence.CourseTemplateRepository;
 import com.infsys.curriculum.persistence.HiddenTemplateLesson;
@@ -26,7 +25,6 @@ import com.infsys.students.application.StudentService;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.time.Clock;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
@@ -58,7 +56,6 @@ public class StudentCourseService {
     private final StudentService studentService;
     private final TutorLock tutorLock;
     private final LessonSummaryQueryService lessonQueryService;
-    private final Clock clock;
 
     public StudentCourseService(StudentCourseRepository courses,
                                 StudentLessonRepository courseLessons,
@@ -67,8 +64,7 @@ public class StudentCourseService {
                                 HiddenTemplateLessonRepository hiddenLessons,
                                 StudentService studentService,
                                 TutorLock tutorLock,
-                                LessonSummaryQueryService lessonQueryService,
-                                Clock clock) {
+                                LessonSummaryQueryService lessonQueryService) {
         this.courses = courses;
         this.courseLessons = courseLessons;
         this.templates = templates;
@@ -77,7 +73,6 @@ public class StudentCourseService {
         this.studentService = studentService;
         this.tutorLock = tutorLock;
         this.lessonQueryService = lessonQueryService;
-        this.clock = clock;
     }
 
     // ------------------------------------------------------------------
@@ -175,9 +170,6 @@ public class StudentCourseService {
                 continue;
             }
             var courseLesson = new StudentLesson(savedCourse.getId(), templateLesson.getId(), i, null);
-            // «Просмотрено» в момент добавления: бейдж «обновлено» должен
-            // загораться только на последующих правках шаблона (§7).
-            courseLesson.markViewed(clock.instant());
             created.add(courseLesson);
         }
         if (!created.isEmpty()) {
@@ -240,13 +232,11 @@ public class StudentCourseService {
                                                  long courseId,
                                                  long lessonId,
                                                  String title,
-                                                 String description,
-                                                 Integer durationMinutes) {
+                                                 String description) {
         tutorLock.lock(tutorId);
         var course = requireOwnedCourse(tutorId, courseId);
         var lesson = requireCourseLesson(courseId, lessonId);
         requireEditableContent(lesson);
-        validateDuration(durationMinutes);
         // Пофайлово (§4.3): правится только присланное поле, остальные
         // продолжают наследоваться из шаблона и не «замораживаются».
         if (title != null) {
@@ -254,9 +244,6 @@ public class StudentCourseService {
         }
         if (description != null) {
             lesson.overrideDescription(CourseTemplateService.normalizeOverride(description));
-        }
-        if (durationMinutes != null) {
-            lesson.overrideDurationMinutes(durationMinutes);
         }
         courseLessons.saveAndFlush(lesson);
         return buildCourseView(tutorId, course);
@@ -283,32 +270,15 @@ public class StudentCourseService {
     public StudentCourseView addOwnLesson(long tutorId,
                                           long courseId,
                                           String title,
-                                          String description,
-                                          Integer durationMinutes,
-                                          TopicPriority priority) {
+                                          String description) {
         tutorLock.lock(tutorId);
         var course = requireOwnedCourse(tutorId, courseId);
-        validateDuration(durationMinutes);
         var existing = courseLessons.findByCourseIdOrderByPosition(courseId);
         var nextPos = existing.isEmpty() ? 0 : existing.get(existing.size() - 1).getPosition() + 1;
 
         var lesson = new StudentLesson(courseId, null, nextPos,
                 CourseTemplateService.normalizeRequired(title, "Укажите название урока"));
         lesson.overrideDescription(CourseTemplateService.normalizeOverride(description));
-        lesson.overrideDurationMinutes(durationMinutes);
-        lesson.setPriority((priority != null ? priority : TopicPriority.STANDARD).code());
-        courseLessons.saveAndFlush(lesson);
-        return buildCourseView(tutorId, course);
-    }
-
-    @Transactional
-    public StudentCourseView updatePriority(long tutorId,
-                                            long courseId,
-                                            long lessonId,
-                                            TopicPriority priority) {
-        var course = requireOwnedCourse(tutorId, courseId);
-        var lesson = requireCourseLesson(courseId, lessonId);
-        lesson.setPriority((priority != null ? priority : TopicPriority.STANDARD).code());
         courseLessons.saveAndFlush(lesson);
         return buildCourseView(tutorId, course);
     }
@@ -362,6 +332,7 @@ public class StudentCourseService {
             }
             reordered.add(lesson);
         }
+        requireCompletedLessonsStayInPlace(existing, orderedLessonIds);
         for (int i = 0; i < reordered.size(); i++) {
             reordered.get(i).setPosition(REORDER_OFFSET + i);
         }
@@ -383,17 +354,7 @@ public class StudentCourseService {
             return buildCourseView(tutorId, course);
         }
         var content = resolveContent(lesson);
-        lesson.complete(content.title(), content.description(), content.durationMinutes());
-        courseLessons.saveAndFlush(lesson);
-        return buildCourseView(tutorId, course);
-    }
-
-    /** Отметка «просмотрено учеником» для бейджа «обновлено преподавателем» (§7). */
-    @Transactional
-    public StudentCourseView markLessonViewed(long tutorId, long courseId, long lessonId) {
-        var course = requireOwnedCourse(tutorId, courseId);
-        var lesson = requireCourseLesson(courseId, lessonId);
-        lesson.markViewed(clock.instant());
+        lesson.complete(content.title(), content.description());
         courseLessons.saveAndFlush(lesson);
         return buildCourseView(tutorId, course);
     }
@@ -404,8 +365,8 @@ public class StudentCourseService {
 
     /**
      * Отвязка (§4.8): итоговый контент записывается в оверлей, ссылка
-     * обнуляется — урок становится своим. У пройденного оверлей не пишется,
-     * контент уже в снимке.
+     * обнуляется — урок становится своим. Пройденный урок отвязать нельзя:
+     * его контент заморожен снимком, а ссылка — часть истории прохождения.
      */
     @Transactional
     public StudentCourseView detachLesson(long tutorId, long courseId, long lessonId) {
@@ -415,14 +376,12 @@ public class StudentCourseService {
         if (lesson.getTemplateLessonId() == null) {
             return buildCourseView(tutorId, course);
         }
-        if (!lesson.isDone()) {
-            // Урок становится своим, наследовать ему больше неоткуда:
-            // итоговый контент записывается в оверлей целиком (§4.8).
-            var content = resolveContent(lesson);
-            lesson.overrideTitle(content.title());
-            lesson.overrideDescription(content.description());
-            lesson.overrideDurationMinutes(content.durationMinutes());
-        }
+        requireNotDone(lesson, "Пройденный урок нельзя отвязать от шаблона");
+        // Урок становится своим, наследовать ему больше неоткуда:
+        // итоговый контент записывается в оверлей целиком (§4.8).
+        var content = resolveContent(lesson);
+        lesson.overrideTitle(content.title());
+        lesson.overrideDescription(content.description());
         lesson.detachFromTemplate();
         courseLessons.saveAndFlush(lesson);
         return buildCourseView(tutorId, course);
@@ -476,7 +435,6 @@ public class StudentCourseService {
         var created = new ArrayList<StudentLesson>(templateLessonsToAdd.size());
         for (var templateLesson : templateLessonsToAdd) {
             var addedLesson = new StudentLesson(courseId, templateLesson.getId(), 0, null);
-            addedLesson.markViewed(clock.instant());
             created.add(addedLesson);
         }
         existing.addAll(insertAt, created);
@@ -509,6 +467,7 @@ public class StudentCourseService {
         var lesson = requireCourseLesson(courseId, lessonId);
 
         if (classId == null) {
+            requireNotDone(lesson, "Пройденный урок нельзя снять с занятия");
             var oldClassId = lesson.getLessonId();
             lesson.unassignFromLesson();
             courseLessons.saveAndFlush(lesson);
@@ -704,6 +663,34 @@ public class StudentCourseService {
         return resolveContent(requireCourseLesson(courseId, lessonId));
     }
 
+    /**
+     * Пройденный урок неизменен (§6.4): его позиция, привязка к занятию
+     * и ссылка на шаблон зафиксированы, иначе поедет история прохождения.
+     */
+    private static void requireNotDone(StudentLesson lesson, String message) {
+        if (lesson.isDone()) {
+            throw new ConflictException("LESSON_LOCKED", message);
+        }
+    }
+
+    /**
+     * Перестановка разрешена, только если ни один пройденный урок не меняет
+     * свою позицию: иначе пройденный урок «уехал» бы в списке вместе с соседями.
+     */
+    private static void requireCompletedLessonsStayInPlace(List<StudentLesson> current, List<Long> orderedLessonIds) {
+        var newIndexById = new LinkedHashMap<Long, Integer>();
+        for (int i = 0; i < orderedLessonIds.size(); i++) {
+            newIndexById.put(orderedLessonIds.get(i), i);
+        }
+        for (int i = 0; i < current.size(); i++) {
+            var lesson = current.get(i);
+            if (lesson.isDone() && newIndexById.get(lesson.getId()) != i) {
+                throw new ConflictException("LESSON_LOCKED",
+                        "Пройденный урок нельзя переставить: его позиция в списке зафиксирована");
+            }
+        }
+    }
+
     private static void requireEditableContent(StudentLesson lesson) {
         if (lesson.getState() == StudentLessonState.DONE) {
             throw new ConflictException("COMPLETED_LESSON_IS_IMMUTABLE",
@@ -721,12 +708,6 @@ public class StudentCourseService {
         if (brief.status() == LessonStatus.COMPLETED || brief.status() == LessonStatus.CANCELLED) {
             throw new ConflictException("INVALID_STATUS_TRANSITION",
                     "Уроки можно назначать только на запланированное или перенесённое занятие");
-        }
-    }
-
-    private static void validateDuration(Integer durationMinutes) {
-        if (durationMinutes != null && durationMinutes <= 0) {
-            throw new IllegalArgumentException("Длительность урока должна быть положительной");
         }
     }
 
@@ -817,7 +798,7 @@ public class StudentCourseService {
                 .filter(templateLesson -> !hidden.contains(templateLesson.getId()))
                 .sorted(Comparator.comparingInt(TemplateLesson::getPosition))
                 .map(tl -> new StudentCourseView.TemplateLessonView(
-                        tl.getId(), tl.getPosition(), tl.getTitle(), tl.getDescription(), tl.getDurationMinutes()))
+                        tl.getId(), tl.getPosition(), tl.getTitle(), tl.getDescription()))
                 .toList();
     }
 
@@ -832,15 +813,10 @@ public class StudentCourseService {
                 lesson.getPosition(),
                 content.title(),
                 content.description(),
-                content.durationMinutes(),
                 LessonContentResolver.isTitleOverridden(lesson),
                 LessonContentResolver.isDescriptionOverridden(lesson),
-                LessonContentResolver.isDurationOverridden(lesson),
                 lesson.isDone(),
-                LessonContentResolver.isUpdatedByTemplate(lesson, template),
                 template != null && template.isArchived(),
-                TopicPriority.fromCode(lesson.getPriority()),
-                lesson.getLastViewedAt(),
                 lesson.getLessonId(),
                 lesson.getLessonPosition(),
                 assignedClass);

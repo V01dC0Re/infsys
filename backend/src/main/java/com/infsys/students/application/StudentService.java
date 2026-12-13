@@ -7,7 +7,6 @@ import com.infsys.students.persistence.StudentProfileRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.net.URI;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
@@ -50,15 +49,13 @@ public class StudentService {
     public StudentSummary createStudent(long tutorId,
                                         String firstName,
                                         String lastName,
-                                        String notes,
-                                        String boardUrl) {
+                                        String notes) {
         if (!accounts.existsById(tutorId)) {
             throw new ResourceNotFoundException("Преподаватель не найден: " + tutorId);
         }
         var profile = new StudentProfile(tutorId, normalizeRequired(firstName, "Укажите имя ученика"));
         profile.setLastName(normalizeOptional(lastName));
         profile.setNotes(normalizeOptional(notes));
-        profile.setBoardUrl(normalizeUrl(boardUrl));
         return toSummary(students.saveAndFlush(profile));
     }
 
@@ -67,14 +64,12 @@ public class StudentService {
                                         long studentId,
                                         String firstName,
                                         String lastName,
-                                        String notes,
-                                        String boardUrl) {
+                                        String notes) {
         var profile = students.findByIdAndTutorId(studentId, tutorId)
                 .orElseThrow(() -> new ResourceNotFoundException("Ученик не найден: " + studentId));
         profile.setFirstName(normalizeRequired(firstName, "Укажите имя ученика"));
         profile.setLastName(normalizeOptional(lastName));
         profile.setNotes(normalizeOptional(notes));
-        profile.setBoardUrl(normalizeUrl(boardUrl));
         return toSummary(students.saveAndFlush(profile));
     }
 
@@ -99,30 +94,11 @@ public class StudentService {
         return value.trim();
     }
 
-    private static String normalizeUrl(String rawUrl) {
-        var normalized = normalizeOptional(rawUrl);
-        if (normalized == null) {
-            return null;
-        }
-        try {
-            var uri = URI.create(normalized);
-            var scheme = uri.getScheme();
-            if (scheme == null || (!scheme.equalsIgnoreCase("http") && !scheme.equalsIgnoreCase("https"))
-                    || uri.getHost() == null || uri.getHost().isBlank()) {
-                throw new IllegalArgumentException("Ссылка на доску должна начинаться с http:// или https://");
-            }
-            return normalized;
-        } catch (IllegalArgumentException exception) {
-            throw new IllegalArgumentException("Некорректная ссылка на доску: " + exception.getMessage());
-        }
-    }
-
     private static StudentSummary toSummary(StudentProfile profile) {
         return new StudentSummary(
                 profile.getId(),
                 profile.getFirstName(),
                 profile.getLastName(),
-                profile.getNotes(),
-                profile.getBoardUrl());
+                profile.getNotes());
     }
 }

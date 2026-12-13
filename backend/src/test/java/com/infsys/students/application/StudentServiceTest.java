@@ -34,7 +34,7 @@ class StudentServiceTest {
     }
 
     @Test
-    void createsAndUpdatesStudentWithValidBoardUrl() {
+    void createsAndUpdatesStudentWithNormalizedFields() {
         when(accounts.existsById(TUTOR_ID)).thenReturn(true);
         when(students.saveAndFlush(any(StudentProfile.class))).thenAnswer(invocation -> {
             StudentProfile profile = invocation.getArgument(0);
@@ -44,27 +44,27 @@ class StudentServiceTest {
             return profile;
         });
 
-        var created = service.createStudent(TUTOR_ID, "  Анна ", " Петрова ", "  ОГЭ  ", "https://miro.com/app/board/123");
+        var created = service.createStudent(TUTOR_ID, "  Анна ", " Петрова ", "  ОГЭ  ");
         assertThat(created.id()).isEqualTo(10L);
         assertThat(created.displayName()).isEqualTo("Анна Петрова");
         assertThat(created.notes()).isEqualTo("ОГЭ");
-        assertThat(created.boardUrl()).isEqualTo("https://miro.com/app/board/123");
 
         var existing = new StudentProfile(TUTOR_ID, "Анна");
         ReflectionTestUtils.setField(existing, "id", 10L);
         when(students.findByIdAndTutorId(10L, TUTOR_ID)).thenReturn(Optional.of(existing));
 
-        var updated = service.updateStudent(TUTOR_ID, 10L, "Анна", null, null, null);
+        var updated = service.updateStudent(TUTOR_ID, 10L, "Анна", null, null);
         assertThat(updated.displayName()).isEqualTo("Анна");
-        assertThat(updated.boardUrl()).isNull();
+        assertThat(updated.notes()).isNull();
     }
 
     @Test
-    void rejectsUnsafeOrMalformedBoardUrlAndMissingStudent() {
+    void rejectsMissingStudentAndBlankFirstName() {
         when(accounts.existsById(TUTOR_ID)).thenReturn(true);
 
-        assertThatThrownBy(() -> service.createStudent(TUTOR_ID, "Анна", null, null, "javascript:alert(1)"))
-                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> service.createStudent(TUTOR_ID, "  ", null, null))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("Укажите имя ученика");
 
         when(students.findByIdAndTutorId(99L, TUTOR_ID)).thenReturn(Optional.empty());
         assertThatThrownBy(() -> service.deleteStudent(TUTOR_ID, 99L))

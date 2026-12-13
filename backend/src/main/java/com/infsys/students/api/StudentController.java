@@ -51,8 +51,7 @@ public class StudentController {
                 tutorContext.tutorId(),
                 request.firstName(),
                 request.lastName(),
-                request.notes(),
-                request.boardUrl());
+                request.notes());
         return ResponseEntity.status(HttpStatus.CREATED).body(toDto(created));
     }
 
@@ -64,8 +63,7 @@ public class StudentController {
                 id,
                 request.firstName(),
                 request.lastName(),
-                request.notes(),
-                request.boardUrl());
+                request.notes());
         return toDto(updated);
     }
 
@@ -81,8 +79,7 @@ public class StudentController {
                 summary.firstName(),
                 summary.lastName(),
                 summary.displayName(),
-                summary.notes(),
-                summary.boardUrl());
+                summary.notes());
     }
 
     public record StudentsResponse(List<StudentDto> students) {
@@ -93,8 +90,7 @@ public class StudentController {
             String firstName,
             String lastName,
             String displayName,
-            String notes,
-            String boardUrl) {
+            String notes) {
     }
 
     public record SaveStudentRequest(
@@ -104,8 +100,6 @@ public class StudentController {
             @Size(max = 120, message = "Фамилия не длиннее 120 символов")
             String lastName,
             @Size(max = 2000, message = "Заметки не длиннее 2000 символов")
-            String notes,
-            @Size(max = 500, message = "Ссылка не длиннее 500 символов")
-            String boardUrl) {
+            String notes) {
     }
 }

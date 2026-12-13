@@ -6,7 +6,6 @@ import com.infsys.identity.application.TutorContext;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
-import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -20,7 +19,6 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
-import java.time.Instant;
 import java.util.List;
 
 @RestController
@@ -72,8 +70,7 @@ public class CourseTemplateController {
                 tutorContext.tutorId(),
                 id,
                 request.title(),
-                request.description(),
-                request.durationMinutes());
+                request.description());
         return ResponseEntity.status(HttpStatus.CREATED).body(toDto(updated));
     }
 
@@ -86,8 +83,7 @@ public class CourseTemplateController {
                 id,
                 lessonId,
                 request.title(),
-                request.description(),
-                request.durationMinutes()));
+                request.description()));
     }
 
     /** «Удаление» урока шаблона — архивация: строки учеников остаются. */
@@ -110,8 +106,7 @@ public class CourseTemplateController {
     private static TemplateDto toDto(CourseTemplateView view) {
         var lessons = view.lessons().stream()
                 .map(l -> new TemplateLessonDto(
-                        l.id(), l.position(), l.title(), l.description(), l.durationMinutes(),
-                        l.archived(), l.contentUpdatedAt()))
+                        l.id(), l.position(), l.title(), l.description(), l.archived()))
                 .toList();
         return new TemplateDto(view.id(), view.title(), view.description(), lessons);
     }
@@ -127,9 +122,7 @@ public class CourseTemplateController {
             int position,
             String title,
             String description,
-            Integer durationMinutes,
-            boolean archived,
-            Instant contentUpdatedAt) {
+            boolean archived) {
     }
 
     public record SaveTemplateRequest(
@@ -145,9 +138,7 @@ public class CourseTemplateController {
             @Size(max = 200, message = "Название урока не длиннее 200 символов")
             String title,
             @Size(max = 2000, message = "Описание урока не длиннее 2000 символов")
-            String description,
-            @Positive(message = "Длительность урока должна быть положительной")
-            Integer durationMinutes) {
+            String description) {
     }
 
     public record ReorderLessonsRequest(

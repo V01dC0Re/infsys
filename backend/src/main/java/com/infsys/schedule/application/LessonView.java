@@ -11,7 +11,6 @@ public record LessonView(
         long id,
         long studentId,
         String studentName,
-        String studentBoardUrl,
         Instant startAt,
         Instant endAt,
         LessonStatus status,

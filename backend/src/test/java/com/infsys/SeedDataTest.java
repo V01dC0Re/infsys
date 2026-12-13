@@ -23,7 +23,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * Демо-данные из db/seed.sql.
  *
  * <p>Скрипт наполнения никем не проверялся до запуска руками: ошибка в нём
- * вылезает только при `./run.sh seed`. Здесь поднимается чистая схема V1–V6
+ * вылезает только при `./run.sh seed`. Здесь поднимается чистая схема V1–V7
  * в отдельной схеме БД, применяются db/reset.sql и db/seed.sql, а затем
  * проверяются счётчики и согласованность с моделью наследования:
  * снимки у пройденных, отсутствие фиктивных переопределений, плотные позиции.
@@ -80,8 +80,7 @@ class SeedDataTest {
                     select count(*) from student_lessons
                      where state = 'DONE'
                        and (snapshot_title is null or override_title is not null
-                            or override_description is not null
-                            or override_duration_minutes is not null)
+                            or override_description is not null)
                     """)).isZero();
             assertThat(scalar(statement, "select count(*) from student_lessons where state = 'DONE'"))
                     .isGreaterThanOrEqualTo(5);
@@ -94,16 +93,14 @@ class SeedDataTest {
                       join template_lessons tl on tl.id = sl.template_lesson_id
                      where sl.state = 'PLANNED'
                        and (sl.override_title = tl.title
-                            or sl.override_description = tl.description
-                            or sl.override_duration_minutes = tl.duration_minutes)
+                            or sl.override_description = tl.description)
                     """)).isZero();
 
             // При этом переопределения в наборе есть — иначе проверка выше пустая.
             assertThat(scalar(statement, """
                     select count(*) from student_lessons
                      where state = 'PLANNED'
-                       and (override_title is not null or override_description is not null
-                            or override_duration_minutes is not null)
+                       and (override_title is not null or override_description is not null)
                     """)).isGreaterThanOrEqualTo(5);
 
             // Свои уроки и свои курсы держат контент в оверлее (CHECK-ограничения).
@@ -155,14 +152,18 @@ class SeedDataTest {
                      where tl.archived
                     """)).isGreaterThanOrEqualTo(1);
 
-            // Бейдж «обновлено преподавателем» горит хотя бы у части курсов (§7).
+            // V7 удалил длительность урока, приоритет, бейдж и ссылку на доску:
+            // seed не должен ссылаться на исчезнувшие колонки.
             assertThat(scalar(statement, """
-                    select count(*) from student_lessons sl
-                      join template_lessons tl on tl.id = sl.template_lesson_id
-                     where sl.state = 'PLANNED'
-                       and sl.last_viewed_at is not null
-                       and tl.content_updated_at > sl.last_viewed_at
-                    """)).isGreaterThanOrEqualTo(1);
+                    select count(*) from information_schema.columns
+                     where table_schema = '%s'
+                       and (   (table_name = 'template_lessons'
+                                and column_name in ('duration_minutes', 'content_updated_at'))
+                            or (table_name = 'student_lessons'
+                                and column_name in ('priority', 'override_duration_minutes',
+                                                    'snapshot_duration_minutes', 'last_viewed_at'))
+                            or (table_name = 'student_profiles' and column_name = 'board_url'))
+                    """.formatted(schema))).isZero();
 
             // Seed не должен протаскивать jsonb-контент.
             assertThat(scalar(statement, """

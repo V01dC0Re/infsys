@@ -3,14 +3,12 @@ package com.infsys.curriculum.api;
 import com.infsys.curriculum.application.LessonTopicSummary;
 import com.infsys.curriculum.application.StudentCourseService;
 import com.infsys.curriculum.application.StudentCourseView;
-import com.infsys.curriculum.domain.TopicPriority;
 import com.infsys.identity.application.TutorContext;
 import com.infsys.schedule.application.LessonSummaryQueryService.LessonBrief;
 import com.infsys.schedule.domain.LessonStatus;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
-import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -86,9 +84,7 @@ public class StudentCourseController {
                 tutorContext.tutorId(),
                 courseId,
                 request.title(),
-                request.description(),
-                request.durationMinutes(),
-                request.priority());
+                request.description());
         return ResponseEntity.status(HttpStatus.CREATED).body(toCourseDto(updated));
     }
 
@@ -101,22 +97,13 @@ public class StudentCourseController {
                 courseId,
                 lessonId,
                 request.title(),
-                request.description(),
-                request.durationMinutes()));
+                request.description()));
     }
 
     /** Сброс переопределения урока: поля снова наследуются из шаблона. */
     @PostMapping("/courses/{courseId}/lessons/{lessonId}/reset")
     public CourseDto resetLessonContent(@PathVariable long courseId, @PathVariable long lessonId) {
         return toCourseDto(service.resetLessonContent(tutorContext.tutorId(), courseId, lessonId));
-    }
-
-    @PatchMapping("/courses/{courseId}/lessons/{lessonId}/priority")
-    public CourseDto updatePriority(@PathVariable long courseId,
-                                    @PathVariable long lessonId,
-                                    @Valid @RequestBody UpdatePriorityRequest request) {
-        return toCourseDto(service.updatePriority(
-                tutorContext.tutorId(), courseId, lessonId, request.priority()));
     }
 
     /** Удаление урока: свой исчезает, связанный скрывается (§4.6). */
@@ -138,11 +125,6 @@ public class StudentCourseController {
     @PostMapping("/courses/{courseId}/lessons/{lessonId}/complete")
     public CourseDto completeLesson(@PathVariable long courseId, @PathVariable long lessonId) {
         return toCourseDto(service.completeLesson(tutorContext.tutorId(), courseId, lessonId));
-    }
-
-    @PostMapping("/courses/{courseId}/lessons/{lessonId}/view")
-    public CourseDto markLessonViewed(@PathVariable long courseId, @PathVariable long lessonId) {
-        return toCourseDto(service.markLessonViewed(tutorContext.tutorId(), courseId, lessonId));
     }
 
     @PostMapping("/courses/{courseId}/lessons/{lessonId}/detach")
@@ -192,22 +174,17 @@ public class StudentCourseController {
                         l.position(),
                         l.title(),
                         l.description(),
-                        l.durationMinutes(),
                         l.titleOverridden(),
                         l.descriptionOverridden(),
-                        l.durationOverridden(),
                         l.completed(),
-                        l.updatedByTemplate(),
                         l.removedFromTemplate(),
-                        l.priority(),
-                        l.lastViewedAt(),
                         l.lessonId(),
                         l.lessonPosition(),
                         l.assignedLesson() != null ? toLessonBriefDto(l.assignedLesson()) : null))
                 .toList();
         var newLessons = view.newTemplateLessons().stream()
                 .map(l -> new NewTemplateLessonDto(
-                        l.id(), l.position(), l.title(), l.description(), l.durationMinutes()))
+                        l.id(), l.position(), l.title(), l.description()))
                 .toList();
         return new CourseDto(
                 view.id(),
@@ -257,21 +234,16 @@ public class StudentCourseController {
             int position,
             String title,
             String description,
-            Integer durationMinutes,
             boolean titleOverridden,
             boolean descriptionOverridden,
-            boolean durationOverridden,
             boolean completed,
-            boolean updatedByTemplate,
             boolean removedFromTemplate,
-            TopicPriority priority,
-            Instant lastViewedAt,
             Long lessonId,
             short lessonPosition,
             LessonBriefDto assignedLesson) {
     }
 
-    public record NewTemplateLessonDto(long id, int position, String title, String description, Integer durationMinutes) {
+    public record NewTemplateLessonDto(long id, int position, String title, String description) {
     }
 
     public record LessonBriefDto(long id, Instant startAt, Instant endAt, LessonStatus status) {
@@ -309,10 +281,7 @@ public class StudentCourseController {
             @Size(max = 200, message = "Название урока не длиннее 200 символов")
             String title,
             @Size(max = 2000, message = "Описание урока не длиннее 2000 символов")
-            String description,
-            @Positive(message = "Длительность урока должна быть положительной")
-            Integer durationMinutes,
-            TopicPriority priority) {
+            String description) {
     }
 
     /** Правка урока курса: пофайлово, {@code null} — поле не трогаем. */
@@ -320,12 +289,7 @@ public class StudentCourseController {
             @Size(max = 200, message = "Название урока не длиннее 200 символов")
             String title,
             @Size(max = 2000, message = "Описание урока не длиннее 2000 символов")
-            String description,
-            @Positive(message = "Длительность урока должна быть положительной")
-            Integer durationMinutes) {
-    }
-
-    public record UpdatePriorityRequest(TopicPriority priority) {
+            String description) {
     }
 
     public record ReorderLessonsRequest(

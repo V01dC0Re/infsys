@@ -13,9 +13,6 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.test.util.ReflectionTestUtils;
 
-import java.time.Clock;
-import java.time.Instant;
-import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
 
@@ -30,7 +27,6 @@ import static org.mockito.Mockito.when;
 class CourseTemplateServiceTest {
     private static final long TUTOR_ID = 1L;
     private static final long TEMPLATE_ID = 5L;
-    private static final Instant NOW = Instant.parse("2026-01-01T10:00:00Z");
 
     @Mock private CourseTemplateRepository templates;
     @Mock private TemplateLessonRepository lessons;
@@ -43,8 +39,7 @@ class CourseTemplateServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new CourseTemplateService(templates, lessons, courses, courseLessons, accounts, tutorLock,
-                Clock.fixed(NOW, ZoneOffset.UTC));
+        service = new CourseTemplateService(templates, lessons, courses, courseLessons, accounts, tutorLock);
     }
 
     @Test
@@ -80,24 +75,47 @@ class CourseTemplateServiceTest {
     }
 
     @Test
-    void editingContentTouchesContentUpdatedAtButReorderingDoesNot() {
+    void editingLessonReplacesTitleAndDescription() {
         var template = new CourseTemplate(TUTOR_ID, "Алгебра");
         ReflectionTestUtils.setField(template, "id", TEMPLATE_ID);
         var lesson = lesson(10L, 0, "Урок 1");
-        var updatedAt = Instant.parse("2025-06-01T00:00:00Z");
-        lesson.updateContent("Урок 1", null, 60, updatedAt);
 
         when(templates.findByIdAndTutorId(TEMPLATE_ID, TUTOR_ID)).thenReturn(Optional.of(template));
         when(lessons.findByIdAndTemplateId(10L, TEMPLATE_ID)).thenReturn(Optional.of(lesson));
         when(lessons.saveAndFlush(any())).thenAnswer(inv -> inv.getArgument(0));
         when(lessons.findByTemplateIdOrderByPosition(TEMPLATE_ID)).thenReturn(List.of(lesson));
 
-        service.reorderLessons(TUTOR_ID, TEMPLATE_ID, List.of(10L));
-        assertThat(lesson.getContentUpdatedAt()).isEqualTo(updatedAt);
+        service.updateLesson(TUTOR_ID, TEMPLATE_ID, 10L, "Урок 1 v2", "Новое описание");
 
-        service.updateLesson(TUTOR_ID, TEMPLATE_ID, 10L, "Урок 1 v2", "Новое описание", 45);
-        assertThat(lesson.getContentUpdatedAt()).isEqualTo(NOW);
         assertThat(lesson.getTitle()).isEqualTo("Урок 1 v2");
+        assertThat(lesson.getDescription()).isEqualTo("Новое описание");
+    }
+
+    @Test
+    void addsLessonAfterLastPosition() {
+        var template = new CourseTemplate(TUTOR_ID, "Алгебра");
+        ReflectionTestUtils.setField(template, "id", TEMPLATE_ID);
+        var existing = lesson(10L, 3, "Урок 1");
+
+        when(templates.findByIdAndTutorId(TEMPLATE_ID, TUTOR_ID)).thenReturn(Optional.of(template));
+        when(lessons.findByTemplateIdOrderByPosition(TEMPLATE_ID)).thenReturn(List.of(existing));
+        when(lessons.saveAndFlush(any(TemplateLesson.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        service.addLesson(TUTOR_ID, TEMPLATE_ID, " Урок 2 ", null);
+
+        verify(lessons).saveAndFlush(org.mockito.ArgumentMatchers.argThat(
+                saved -> saved.getPosition() == 4 && "Урок 2".equals(saved.getTitle())));
+    }
+
+    @Test
+    void rejectsBlankLessonTitle() {
+        var template = new CourseTemplate(TUTOR_ID, "Алгебра");
+        ReflectionTestUtils.setField(template, "id", TEMPLATE_ID);
+        when(templates.findByIdAndTutorId(TEMPLATE_ID, TUTOR_ID)).thenReturn(Optional.of(template));
+
+        assertThatThrownBy(() -> service.addLesson(TUTOR_ID, TEMPLATE_ID, "  ", null))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("Укажите название урока");
     }
 
     @Test
@@ -117,17 +135,6 @@ class CourseTemplateServiceTest {
 
         var restored = service.restoreLesson(TUTOR_ID, TEMPLATE_ID, 10L);
         assertThat(restored.lessons()).singleElement().satisfies(l -> assertThat(l.archived()).isFalse());
-    }
-
-    @Test
-    void rejectsNonPositiveDuration() {
-        var template = new CourseTemplate(TUTOR_ID, "Алгебра");
-        ReflectionTestUtils.setField(template, "id", TEMPLATE_ID);
-        when(templates.findByIdAndTutorId(TEMPLATE_ID, TUTOR_ID)).thenReturn(Optional.of(template));
-
-        assertThatThrownBy(() -> service.addLesson(TUTOR_ID, TEMPLATE_ID, "Урок", null, 0))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("Длительность урока должна быть положительной");
     }
 
     private static TemplateLesson lesson(long id, int position, String title) {

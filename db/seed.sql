@@ -37,15 +37,15 @@ VALUES (1, 'demo@example.test', '{noop}demo', 5);
 -- ---------------------------------------------------------------------
 -- 2. Ученики (8)
 -- ---------------------------------------------------------------------
-INSERT INTO student_profiles (id, tutor_id, first_name, last_name, notes, board_url) VALUES
-    (1, 1, 'Анна',   'Соколова',  '8 класс, готовится к ОГЭ',           'https://miro.com/app/board/anna'),
-    (2, 1, 'Марк',   'Ким',       '9 класс, сильная база, олимпиады',  'https://miro.com/app/board/mark'),
-    (3, 1, 'Ирина',  'Петрова',   '11 класс, профильный ЕГЭ',          NULL),
-    (4, 1, 'Никита', 'Орлов',     '7 класс, догоняет программу',       'https://miro.com/app/board/nikita'),
-    (5, 1, 'Егор',   'Волков',    '8 класс, геометрия хромает',        NULL),
-    (6, 1, 'София',  'Литвинова', '10 класс, логарифмы с нуля',        'https://miro.com/app/board/sofia'),
-    (7, 1, 'Кирилл', 'Морозов',   '11 класс, повторение к ЕГЭ',        NULL),
-    (8, 1, 'Дарья',  'Белова',    '6 класс, только начала заниматься', NULL);
+INSERT INTO student_profiles (id, tutor_id, first_name, last_name, notes) VALUES
+    (1, 1, 'Анна',   'Соколова',  '8 класс, готовится к ОГЭ'),
+    (2, 1, 'Марк',   'Ким',       '9 класс, сильная база, олимпиады'),
+    (3, 1, 'Ирина',  'Петрова',   '11 класс, профильный ЕГЭ'),
+    (4, 1, 'Никита', 'Орлов',     '7 класс, догоняет программу'),
+    (5, 1, 'Егор',   'Волков',    '8 класс, геометрия хромает'),
+    (6, 1, 'София',  'Литвинова', '10 класс, логарифмы с нуля'),
+    (7, 1, 'Кирилл', 'Морозов',   '11 класс, повторение к ЕГЭ'),
+    (8, 1, 'Дарья',  'Белова',    '6 класс, только начала заниматься');
 
 -- ---------------------------------------------------------------------
 -- 3. Шаблоны курсов и их уроки (4 шаблона, 14 уроков, 2 архивных)
@@ -57,21 +57,21 @@ INSERT INTO course_templates (id, tutor_id, title, description) VALUES
     (4, 1, 'Логарифмы и степени',     NULL);
 
 INSERT INTO template_lessons
-    (id, template_id, position, title, description, duration_minutes, archived, content_updated_at) VALUES
-    (1,  1, 0, 'Линейные уравнения',              'Решение линейных уравнений с одной переменной', 60, false, now() - interval '10 days'),
-    (2,  1, 1, 'Квадратные уравнения',            'Дискриминант, теорема Виета',                   90, false, now() - interval '10 days'),
-    (3,  1, 2, 'Неравенства',                     'Линейные и квадратные неравенства',             60, false, now() - interval '10 days'),
-    (4,  1, 3, 'Текстовые задачи',                'Задачи на движение и работу',                   60, true,  now() - interval '40 days'),
-    (5,  1, 4, 'Системы уравнений',               'Подстановка и сложение',                        60, false, now() - interval '10 days'),
-    (6,  2, 0, 'Признаки равенства треугольников', NULL,                                           60, false, now() - interval '10 days'),
-    (7,  2, 1, 'Окружность и вписанные углы',     'Центральные и вписанные углы',                  60, false, now() - interval '10 days'),
-    (8,  2, 2, 'Теорема Пифагора',                'Прямая и обратная теорема',                     45, false, now() - interval '10 days'),
-    (9,  3, 0, 'Показательные уравнения',         'Сведение к одному основанию',                   90, false, now() - interval '10 days'),
-    (10, 3, 1, 'Логарифмические уравнения',       'Свойства логарифмов, ОДЗ',                      90, false, now() - interval '10 days'),
-    (11, 3, 2, 'Производная и её приложения',     'Касательная, экстремумы, монотонность',         90, false, now() - interval '10 days'),
-    (12, 3, 3, 'Стереометрия: объёмы',            'Призма, пирамида, цилиндр',                     60, true,  now() - interval '40 days'),
-    (13, 4, 0, 'Свойства логарифмов',             NULL,                                           45, false, now() - interval '10 days'),
-    (14, 4, 1, 'Логарифмические неравенства',     'Метод рационализации',                          60, false, now() - interval '10 days');
+    (id, template_id, position, title, description, archived) VALUES
+    (1,  1, 0, 'Линейные уравнения',              'Решение линейных уравнений с одной переменной', false),
+    (2,  1, 1, 'Квадратные уравнения',            'Дискриминант, теорема Виета',                   false),
+    (3,  1, 2, 'Неравенства',                     'Линейные и квадратные неравенства',             false),
+    (4,  1, 3, 'Текстовые задачи',                'Задачи на движение и работу',                   true),
+    (5,  1, 4, 'Системы уравнений',               'Подстановка и сложение',                        false),
+    (6,  2, 0, 'Признаки равенства треугольников', NULL,                                           false),
+    (7,  2, 1, 'Окружность и вписанные углы',     'Центральные и вписанные углы',                  false),
+    (8,  2, 2, 'Теорема Пифагора',                'Прямая и обратная теорема',                     false),
+    (9,  3, 0, 'Показательные уравнения',         'Сведение к одному основанию',                   false),
+    (10, 3, 1, 'Логарифмические уравнения',       'Свойства логарифмов, ОДЗ',                      false),
+    (11, 3, 2, 'Производная и её приложения',     'Касательная, экстремумы, монотонность',         false),
+    (12, 3, 3, 'Стереометрия: объёмы',            'Призма, пирамида, цилиндр',                     true),
+    (13, 4, 0, 'Свойства логарифмов',             NULL,                                           false),
+    (14, 4, 1, 'Логарифмические неравенства',     'Метод рационализации',                          false);
 
 -- ---------------------------------------------------------------------
 -- 4. Правило повторения (София, еженедельно)
@@ -139,99 +139,89 @@ INSERT INTO hidden_template_lessons (course_id, template_lesson_id) VALUES (2, 7
 -- ---------------------------------------------------------------------
 -- 7. Уроки курсов (30)
 -- ---------------------------------------------------------------------
--- last_viewed_at в прошлом (15 дней) у курсов 3 и 10: шаблон правили 10 дней
--- назад, поэтому у них загорится бейдж «обновлено преподавателем».
 INSERT INTO student_lessons
-    (id, course_id, template_lesson_id, lesson_id, lesson_position, position, priority, state,
-     override_title, override_description, override_duration_minutes,
-     snapshot_title, snapshot_description, snapshot_duration_minutes, last_viewed_at) VALUES
+    (id, course_id, template_lesson_id, lesson_id, lesson_position, position, state,
+     override_title, override_description, snapshot_title, snapshot_description) VALUES
     -- Курс 1: Анна, алгебра. Пройдены два урока, третий переименован, есть свой урок.
-    (1,  1, 1,    1,  0, 0, 0,  'DONE',    NULL,                             NULL,                       NULL,
-     'Линейные уравнения',      'Решение линейных уравнений с одной переменной', 60,
-     now() - interval '3 days'),
-    (2,  1, 2,    3,  0, 1, 0,  'DONE',    NULL,                             NULL,                       NULL,
-     'Квадратные уравнения',     'Дискриминант, теорема Виета',                   90,
-     now() - interval '3 days'),
-    (3,  1, 3,    13, 0, 2, 0,  'PLANNED', 'Неравенства: метод интервалов',  NULL,                       NULL,
-     NULL, NULL, NULL, now() - interval '3 days'),
-    (4,  1, NULL, 13, 1, 3, 1,  'PLANNED', 'Разбор ошибок контрольной',      'Индивидуальный разбор',    45,
-     NULL, NULL, NULL, now() - interval '3 days'),
+    (1,  1, 1,    1,  0, 0,  'DONE',    NULL,                             NULL,
+     'Линейные уравнения',      'Решение линейных уравнений с одной переменной'),
+    (2,  1, 2,    3,  0, 1,  'DONE',    NULL,                             NULL,
+     'Квадратные уравнения',     'Дискриминант, теорема Виета'),
+    (3,  1, 3,    13, 0, 2,  'PLANNED', 'Неравенства: метод интервалов',  NULL,
+     NULL, NULL),
+    (4,  1, NULL, 13, 1, 3,  'PLANNED', 'Разбор ошибок контрольной',      'Индивидуальный разбор',
+     NULL, NULL),
 
     -- Курс 2: Анна, геометрия. Урока «Окружность» нет — он скрыт.
-    (5,  2, 6,    5,  0, 0, 0,  'PLANNED', NULL,                             NULL,                       NULL,
-     NULL, NULL, NULL, now() - interval '3 days'),
-    (6,  2, 8,    17, 0, 1, 0,  'PLANNED', NULL,                             NULL,                       NULL,
-     NULL, NULL, NULL, now() - interval '3 days'),
+    (5,  2, 6,    5,  0, 0,  'PLANNED', NULL,                             NULL,
+     NULL, NULL),
+    (6,  2, 8,    17, 0, 1,  'PLANNED', NULL,                             NULL,
+     NULL, NULL),
 
     -- Курс 3: Марк. Пройденный урок, пустое описание, спаренное занятие.
-    (7,  3, 1,    2,  0, 0, 0,  'DONE',    NULL,                             NULL,                       NULL,
-     'Линейные уравнения',       NULL,                                             60,
-     now() - interval '15 days'),
-    (8,  3, 2,    10, 0, 1, 0,  'PLANNED', NULL,                             '',                         NULL,
-     NULL, NULL, NULL, now() - interval '15 days'),
-    (9,  3, 3,    10, 1, 2, 0,  'PLANNED', NULL,                             NULL,                       NULL,
-     NULL, NULL, NULL, now() - interval '15 days'),
-    (10, 3, 5,    NULL, 0, 3, 0,'PLANNED', NULL,                             NULL,                       NULL,
-     NULL, NULL, NULL, now() - interval '15 days'),
+    (7,  3, 1,    2,  0, 0,  'DONE',    NULL,                             NULL,
+     'Линейные уравнения',       NULL),
+    (8,  3, 2,    10, 0, 1,  'PLANNED', NULL,                             '',
+     NULL, NULL),
+    (9,  3, 3,    10, 1, 2,  'PLANNED', NULL,                             NULL,
+     NULL, NULL),
+    (10, 3, 5,    NULL, 0, 3,'PLANNED', NULL,                             NULL,
+     NULL, NULL),
 
     -- Курс 4: свой курс Марка — контент целиком в оверлее.
-    (11, 4, NULL, NULL, 0, 0, 1,  'PLANNED', 'Комбинаторика',              'Правило произведения',       60,
-     NULL, NULL, NULL, now() - interval '3 days'),
-    (12, 4, NULL, NULL, 0, 1, -1, 'PLANNED', 'Инварианты',                 NULL,                         45,
-     NULL, NULL, NULL, now() - interval '3 days'),
+    (11, 4, NULL, NULL, 0, 0,  'PLANNED', 'Комбинаторика',              'Правило произведения',
+     NULL, NULL),
+    (12, 4, NULL, NULL, 0, 1,  'PLANNED', 'Инварианты',                 NULL,
+     NULL, NULL),
 
-    -- Курс 5: Ирина, ЕГЭ. Пройден урок, своя длительность, пустое описание.
-    (13, 5, 9,    4,  0, 0, 0,  'DONE',    NULL,                             NULL,                       NULL,
-     'Показательные уравнения',  'Сведение к одному основанию',                    90,
-     now() - interval '3 days'),
-    (14, 5, 10,   11, 0, 1, 1,  'PLANNED', NULL,                             NULL,                       120,
-     NULL, NULL, NULL, now() - interval '3 days'),
-    (15, 5, 11,   NULL, 0, 2, 0,'PLANNED', NULL,                            '',                          NULL,
-     NULL, NULL, NULL, now() - interval '3 days'),
+    -- Курс 5: Ирина, ЕГЭ. Пройден урок, пустое описание.
+    (13, 5, 9,    4,  0, 0,  'DONE',    NULL,                             NULL,
+     'Показательные уравнения',  'Сведение к одному основанию'),
+    (14, 5, 10,   11, 0, 1,  'PLANNED', NULL,                             NULL,
+     NULL, NULL),
+    (15, 5, 11,   NULL, 0, 2,'PLANNED', NULL,                            '',
+     NULL, NULL),
 
     -- Курс 6: Никита, алгебра. Смешанный прогресс; последний урок остался
     -- у ученика после архивации «Текстовых задач» в шаблоне (§4.8).
-    (16, 6, 1,    7,  0, 0, 0,  'DONE',    NULL,                             NULL,                       NULL,
-     'Линейные уравнения',       NULL,                                             60,
-     now() - interval '3 days'),
-    (17, 6, 2,    12, 0, 1, 0,  'PLANNED', NULL,                             NULL,                       NULL,
-     NULL, NULL, NULL, now() - interval '3 days'),
-    (18, 6, 3,    NULL, 0, 2, -1,'PLANNED', NULL,                             NULL,                       NULL,
-     NULL, NULL, NULL, now() - interval '3 days'),
-    (19, 6, 5,    NULL, 0, 3, 0, 'DONE',    NULL,                             NULL,                       NULL,
-     'Системы уравнений',        NULL,                                             60,
-     now() - interval '3 days'),
-    (30, 6, 4,    NULL, 0, 4, 0, 'PLANNED', NULL,                             NULL,                       NULL,
-     NULL, NULL, NULL, now() - interval '3 days'),
+    (16, 6, 1,    7,  0, 0,  'DONE',    NULL,                             NULL,
+     'Линейные уравнения',       NULL),
+    (17, 6, 2,    12, 0, 1,  'PLANNED', NULL,                             NULL,
+     NULL, NULL),
+    (18, 6, 3,    NULL, 0, 2,'PLANNED', NULL,                             NULL,
+     NULL, NULL),
+    (19, 6, 5,    NULL, 0, 3, 'DONE',    NULL,                             NULL,
+     'Системы уравнений',        NULL),
+    (30, 6, 4,    NULL, 0, 4, 'PLANNED', NULL,                             NULL,
+     NULL, NULL),
 
     -- Курс 7: свой курс Никиты.
-    (20, 7, NULL, NULL, 0, 0, 0,  'PLANNED', 'Подобие треугольников',      'Коэффициент подобия',        60,
-     NULL, NULL, NULL, now() - interval '3 days'),
-    (21, 7, NULL, NULL, 0, 1, 0,  'PLANNED', 'Площади фигур',              NULL,                         45,
-     NULL, NULL, NULL, now() - interval '3 days'),
+    (20, 7, NULL, NULL, 0, 0,  'PLANNED', 'Подобие треугольников',      'Коэффициент подобия',
+     NULL, NULL),
+    (21, 7, NULL, NULL, 0, 1,  'PLANNED', 'Площади фигур',              NULL,
+     NULL, NULL),
 
     -- Курс 8: Егор, геометрия.
-    (22, 8, 6,    8,  0, 0, 0,  'DONE',    NULL,                             NULL,                       NULL,
-     'Признаки равенства треугольников', NULL,                                    60,
-     now() - interval '3 days'),
-    (23, 8, 7,    14, 0, 1, 0,  'PLANNED', NULL,                             NULL,                       NULL,
-     NULL, NULL, NULL, now() - interval '3 days'),
-    (24, 8, 8,    NULL, 0, 2, 0,'PLANNED', NULL,                             NULL,                       NULL,
-     NULL, NULL, NULL, now() - interval '3 days'),
+    (22, 8, 6,    8,  0, 0,  'DONE',    NULL,                             NULL,
+     'Признаки равенства треугольников', NULL),
+    (23, 8, 7,    14, 0, 1,  'PLANNED', NULL,                             NULL,
+     NULL, NULL),
+    (24, 8, 8,    NULL, 0, 2,'PLANNED', NULL,                             NULL,
+     NULL, NULL),
 
     -- Курс 9: София, логарифмы.
-    (25, 9, 13,   15, 0, 0, 0,  'PLANNED', 'Свойства логарифмов (упрощённо)', NULL,                      NULL,
-     NULL, NULL, NULL, now() - interval '3 days'),
-    (26, 9, 14,   NULL, 0, 1, 0,'PLANNED', NULL,                             NULL,                       NULL,
-     NULL, NULL, NULL, now() - interval '3 days'),
+    (25, 9, 13,   15, 0, 0,  'PLANNED', 'Свойства логарифмов (упрощённо)', NULL,
+     NULL, NULL),
+    (26, 9, 14,   NULL, 0, 1,'PLANNED', NULL,                             NULL,
+     NULL, NULL),
 
     -- Курс 10: Кирилл, повторение к ЕГЭ.
-    (27, 10, 9,   16, 0, 0, 0,  'PLANNED', NULL,                             NULL,                       NULL,
-     NULL, NULL, NULL, now() - interval '15 days'),
-    (28, 10, 10,  NULL, 0, 1, 0,'PLANNED', NULL,                             NULL,                       NULL,
-     NULL, NULL, NULL, now() - interval '15 days'),
-    (29, 10, 11,  NULL, 0, 2, 0,'PLANNED', NULL,                             NULL,                       NULL,
-     NULL, NULL, NULL, now() - interval '15 days');
+    (27, 10, 9,   16, 0, 0,  'PLANNED', NULL,                             NULL,
+     NULL, NULL),
+    (28, 10, 10,  NULL, 0, 1,'PLANNED', NULL,                             NULL,
+     NULL, NULL),
+    (29, 10, 11,  NULL, 0, 2,'PLANNED', NULL,                             NULL,
+     NULL, NULL);
 
 -- ---------------------------------------------------------------------
 -- 8. Сброс последовательностей после явных идентификаторов

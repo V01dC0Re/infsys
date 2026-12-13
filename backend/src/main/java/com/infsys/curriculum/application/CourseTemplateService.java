@@ -14,7 +14,6 @@ import com.infsys.identity.persistence.UserAccountRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.time.Clock;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -27,8 +26,6 @@ import java.util.stream.Collectors;
  *
  * <p>Уроки шаблона не удаляются физически — архивация (§4.8) оставляет строку,
  * чтобы ссылки уроков учеников и пройденный прогресс продолжали жить.
- * Перестановка уроков меняет только позицию: {@code contentUpdatedAt} не
- * трогается, иначе у учеников фальшиво загорался бы бейдж «обновлено».
  */
 @Service
 public class CourseTemplateService {
@@ -40,22 +37,19 @@ public class CourseTemplateService {
     private final StudentLessonRepository courseLessons;
     private final UserAccountRepository accounts;
     private final TutorLock tutorLock;
-    private final Clock clock;
 
     public CourseTemplateService(CourseTemplateRepository templates,
                                  TemplateLessonRepository lessons,
                                  StudentCourseRepository courses,
                                  StudentLessonRepository courseLessons,
                                  UserAccountRepository accounts,
-                                 TutorLock tutorLock,
-                                 Clock clock) {
+                                 TutorLock tutorLock) {
         this.templates = templates;
         this.lessons = lessons;
         this.courses = courses;
         this.courseLessons = courseLessons;
         this.accounts = accounts;
         this.tutorLock = tutorLock;
-        this.clock = clock;
     }
 
     @Transactional(readOnly = true)
@@ -146,9 +140,6 @@ public class CourseTemplateService {
                 if (lesson.getOverrideDescription() == null) {
                     lesson.overrideDescription(source.getDescription());
                 }
-                if (lesson.getOverrideDurationMinutes() == null) {
-                    lesson.overrideDurationMinutes(source.getDurationMinutes());
-                }
                 materialized.add(lesson);
             }
             if (!materialized.isEmpty()) {
@@ -163,16 +154,14 @@ public class CourseTemplateService {
     public CourseTemplateView addLesson(long tutorId,
                                         long templateId,
                                         String title,
-                                        String description,
-                                        Integer durationMinutes) {
+                                        String description) {
         tutorLock.lock(tutorId);
         var template = requireOwnedTemplate(tutorId, templateId);
-        validateDuration(durationMinutes);
         var existing = lessons.findByTemplateIdOrderByPosition(templateId);
         var nextPos = existing.isEmpty() ? 0 : existing.get(existing.size() - 1).getPosition() + 1;
 
         var lesson = new TemplateLesson(templateId, nextPos, normalizeRequired(title, "Укажите название урока"));
-        lesson.updateContent(lesson.getTitle(), normalizeOverride(description), durationMinutes, clock.instant());
+        lesson.updateContent(lesson.getTitle(), normalizeOverride(description));
         lessons.saveAndFlush(lesson);
 
         return toView(template, lessons.findByTemplateIdOrderByPosition(templateId));
@@ -183,16 +172,12 @@ public class CourseTemplateService {
                                            long templateId,
                                            long lessonId,
                                            String title,
-                                           String description,
-                                           Integer durationMinutes) {
+                                           String description) {
         var template = requireOwnedTemplate(tutorId, templateId);
-        validateDuration(durationMinutes);
         var lesson = requireTemplateLesson(templateId, lessonId);
         lesson.updateContent(
                 normalizeRequired(title, "Укажите название урока"),
-                normalizeOverride(description),
-                durationMinutes,
-                clock.instant());
+                normalizeOverride(description));
         lessons.saveAndFlush(lesson);
 
         return toView(template, lessons.findByTemplateIdOrderByPosition(templateId));
@@ -265,12 +250,6 @@ public class CourseTemplateService {
                 .orElseThrow(() -> new ResourceNotFoundException("Урок шаблона не найден: " + lessonId));
     }
 
-    private static void validateDuration(Integer durationMinutes) {
-        if (durationMinutes != null && durationMinutes <= 0) {
-            throw new IllegalArgumentException("Длительность урока должна быть положительной");
-        }
-    }
-
     static String normalizeRequired(String value, String errorMessage) {
         if (value == null || value.isBlank()) {
             throw new IllegalArgumentException(errorMessage);
@@ -301,9 +280,7 @@ public class CourseTemplateService {
                         l.getPosition(),
                         l.getTitle(),
                         l.getDescription(),
-                        l.getDurationMinutes(),
-                        l.isArchived(),
-                        l.getContentUpdatedAt()))
+                        l.isArchived()))
                 .toList();
         return new CourseTemplateView(
                 template.getId(),

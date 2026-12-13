@@ -20,9 +20,9 @@ GET /api/v1/schedule/slots?from=...&to=...&durationMinutes=60&excludeLessonId=12
 | Расписание | `GET /lessons`, `POST /lessons`, `POST /lessons/{id}/reschedule`, `/cancel`, `/complete`, `PUT /lessons/{id}/topics` |
 | Ученики | `GET/POST /students`, `GET/PUT/DELETE /students/{id}` |
 | Шаблоны курсов | `GET/POST /templates`, `GET/PUT/DELETE /templates/{id}`, уроки `/lessons`, `/lessons/order`, `/lessons/{id}/restore` (DELETE урока — архивация) |
-| Курсы учеников | `GET/POST /students/{id}/courses`, `PATCH/DELETE /courses/{id}`, `/courses/{id}/reset`, уроки курса `/lessons`, `/lessons/order`, `/lessons/{id}/complete`, `/view`, `/reset`, `/detach`, `/priority`, `/assign`, `/pair`, `/lessons/from-template` |
+| Курсы учеников | `GET/POST /students/{id}/courses`, `PATCH/DELETE /courses/{id}`, `/courses/{id}/reset`, уроки курса `/lessons`, `/lessons/order`, `/lessons/{id}/complete`, `/reset`, `/detach`, `/assign`, `/pair`, `/lessons/from-template` |
 
-Что пока **не** реализовано: загрузка материалов, сцена доски (только поля `board_url`),
+Что пока **не** реализовано: загрузка материалов, API сцены доски (есть только хранение),
 аутентификация (демо-режим с фиксированным преподавателем).
 
 ## Структура
@@ -41,7 +41,7 @@ com.infsys
 ├── InfsysApplication.java        точка входа
 ├── common/                       инфраструктура, не предметная область
 │   ├── api/ApiExceptionHandler   исключения → HTTP-коды
-│   └── config/SecurityConfig     демо-режим без авторизации, часы приложения
+│   └── config/SecurityConfig     демо-режим без авторизации
 ├── identity/                     учётные записи
 ├── students/                     профили учеников
 ├── schedule/                     расписание ← здесь рабочая логика
@@ -167,6 +167,7 @@ Backend на старте ничего не создаёт, поэтому по�
 | `db/migration/V4__lesson_overlap_sqlstate.sql` | Отдельный SQLSTATE `PZ001` для конфликта слотов |
 | `db/migration/V5__compact_cancelled_lesson_topics.sql` | Плотные `lesson_position` при переносе тем |
 | `db/migration/V6__course_inheritance.sql` | Модель «своя структура, живой контент»: `template_lessons`, `student_courses`, `student_lessons`, `hidden_template_lessons` |
+| `db/migration/V7__drop_lesson_duration_priority_and_board_url.sql` | Убирает из урока шаблона и курса длительность, приоритет, бейдж «обновлено преподавателем» и ссылку на внешнюю доску ученика |
 | `db/reset.sql` | Очистка всех таблиц с `RESTART IDENTITY` (кроме `flyway_schema_history`) |
 | `db/seed.sql` | Демо-набор: 8 учеников, 4 шаблона с 14 уроками, 10 курсов, 17 занятий; только в пустую базу |
 
@@ -181,17 +182,18 @@ native-колонки (`override_*`, `snapshot_*`), `NULL` означает «н
 **Запись в оверлей пофайловая** (§4.3): `PUT /courses/{id}/lessons/{lessonId}` и
 `PATCH /courses/{id}` принимают только изменённые поля. `null`/отсутствие поля —
 «не трогаем, продолжает наследоваться»; `""` — «переопределено пустым».
-Поэтому правка длительности не замораживает заголовок и описание.
+Поэтому правка заголовка не замораживает описание.
 
 `DELETE /templates/{id}` не падает у шаблона с назначенными курсами: перед удалением
 итоговый контент материализуется в оверлеи курсов и запланированных уроков
 (пройденные уроки уже заморожены снимком). Свой курс (без шаблона) правится и
 переименовывается как обычно; сброс к шаблону для него запрещён — наследовать неоткуда.
 
-**Бейдж «обновлено преподавателем»** (§7) — `content_updated_at` урока шаблона позже
-`last_viewed_at` урока курса. Отметка просмотра ставится при добавлении урока в курс
-и при `POST /courses/{id}/lessons/{lessonId}/view`, поэтому бейдж не горит у только что
-назначенных уроков и у пройденных (у них контент заморожен снимком).
+**Пройденный урок зафиксирован** (§6.4): `StudentCourseService` бросает `ConflictException`
+с кодом `LESSON_LOCKED` (409), если у урока `state = 'DONE'` пытаются изменить позицию
+(`PUT /courses/{id}/lessons/order`), снять его с занятия (`/assign` с `lessonId = null`)
+или отвязать от шаблона (`/detach`). Перестановка разрешена, пока ни один пройденный
+урок не меняет свою позицию: планируемые уроки переставляются как раньше.
 
 **Триггер `check_lesson_overlap`** — не даёт двум активным урокам пересечься
 с учётом буфера. Работает на `INSERT` и `UPDATE` полей `tutor_id`, `start_at`, `end_at`, `status`.
@@ -222,11 +224,11 @@ native-колонки (`override_*`, `snapshot_*`), `NULL` означает «н
 | `SlotFinderTest` | 6 тестов алгоритма: пустой день, разрез урока, граница буфера, границы дня, плохие параметры | нет |
 | `SlotFinderServiceTest` | `excludeLessonId`, отменённые уроки, расширение диапазона на буфер | нет |
 | `LessonApplicationServiceTest` | Создание/перенос/отмена/завершение урока, конфликты версий | нет |
-| `StudentServiceTest` | CRUD учеников, проверка владельца, валидация `boardUrl` | нет |
-| `CourseTemplateServiceTest` | Шаблоны, уроки шаблона, архивация, переупорядочивание, `content_updated_at` | нет |
+| `StudentServiceTest` | CRUD учеников, нормализация полей, проверка владельца | нет |
+| `CourseTemplateServiceTest` | Шаблоны, уроки шаблона, архивация, переупорядочивание | нет |
 | `LessonControllerWebTest`, `CurriculumAndStudentWebTest` | HTTP-контракты и коды ошибок | нет |
 | `PersistenceTest` | Маппинги, сохранение/чтение, вызов функции отмены | да |
-| `ScheduleIntegrationTest`, `CurriculumIntegrationTest` | Сквозные сценарии с реальной схемой; наследование по каждому полю, оверлеи (включая «переопределено пустым»), снимки, скрытие и отвязка уроков | да |
+| `ScheduleIntegrationTest`, `CurriculumIntegrationTest` | Сквозные сценарии с реальной схемой; наследование по каждому полю, оверлеи (включая «переопределено пустым»), снимки, скрытие и отвязка уроков, запреты для пройденных уроков (`LESSON_LOCKED`) | да |
 | `CourseInheritanceMigrationTest` | Перенос существующих данных миграцией V6: свой `description` при совпавшем заголовке сохраняется, фиктивных переопределений нет | да |
 
 `PersistenceTest` и `*IntegrationTest` пропускаются, если не задана переменная `PERSISTENCE_TEST_DB_URL`.

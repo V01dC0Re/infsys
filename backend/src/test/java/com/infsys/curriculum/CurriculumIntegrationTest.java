@@ -5,7 +5,6 @@ import com.infsys.curriculum.application.CourseTemplateService;
 import com.infsys.curriculum.application.LessonTopicSummary;
 import com.infsys.curriculum.application.StudentCourseService;
 import com.infsys.curriculum.domain.StudentLessonState;
-import com.infsys.curriculum.domain.TopicPriority;
 import com.infsys.curriculum.persistence.StudentCourseRepository;
 import com.infsys.curriculum.persistence.StudentLessonRepository;
 import com.infsys.curriculum.persistence.TemplateLessonRepository;
@@ -24,7 +23,6 @@ import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.jdbc.AutoConfigureTestDatabase;
 import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
-import com.infsys.common.config.ClockConfig;
 import org.springframework.context.annotation.Import;
 
 import java.time.Instant;
@@ -56,8 +54,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
         TutorLock.class,
         LessonApplicationService.class,
         LessonCancellation.class,
-        LessonSummaryQueryService.class,
-        ClockConfig.class
+        LessonSummaryQueryService.class
 })
 class CurriculumIntegrationTest {
 
@@ -74,12 +71,12 @@ class CurriculumIntegrationTest {
     @Test
     void inheritsContentFromTemplateAndFreezesItOnCompletion() {
         var tutorId = newTutor();
-        var student = studentService.createStudent(tutorId, "Алиса", "Соколова", "ЕГЭ", null);
-        var other = studentService.createStudent(tutorId, "Борис", "Ким", null, null);
+        var student = studentService.createStudent(tutorId, "Алиса", "Соколова", "ЕГЭ");
+        var other = studentService.createStudent(tutorId, "Борис", "Ким", null);
 
         var template = templateService.createTemplate(tutorId, "Математика", "База");
-        template = templateService.addLesson(tutorId, template.id(), "Логарифмы", "Свойства", 60);
-        template = templateService.addLesson(tutorId, template.id(), "Производная", "Смысл", 45);
+        template = templateService.addLesson(tutorId, template.id(), "Логарифмы", "Свойства");
+        template = templateService.addLesson(tutorId, template.id(), "Производная", "Смысл");
         var firstTemplateLessonId = template.lessons().get(0).id();
 
         // §4.2: назначение копирует только ссылки и порядок
@@ -96,7 +93,7 @@ class CurriculumIntegrationTest {
 
         // §4.3 / invariant 1: правка ученика не меняет шаблон
         courseService.updateLessonContent(tutorId, aliceCourse.id(), aliceLessonId,
-                "Логарифмы (своё)", "Мой конспект", 90);
+                "Логарифмы (своё)", "Мой конспект");
         flushAndClear();
         var templateAfterEdit = templateService.getTemplate(tutorId, template.id());
         assertThat(templateAfterEdit.lessons().get(0).title()).isEqualTo("Логарифмы");
@@ -106,12 +103,11 @@ class CurriculumIntegrationTest {
 
         // §4.8 / invariant 3: правка шаблона видна всем, кроме переопределённого поля
         templateService.updateLesson(tutorId, template.id(), template.lessons().get(1).id(),
-                "Производная (v2)", "Смысл v2", 45);
+                "Производная (v2)", "Смысл v2");
         flushAndClear();
         var afterTemplateEdit = courseService.getStudentCurriculum(tutorId, student.id()).courses().get(0);
         assertThat(afterTemplateEdit.lessons().get(0).title()).isEqualTo("Логарифмы (своё)");
         assertThat(afterTemplateEdit.lessons().get(1).title()).isEqualTo("Производная (v2)");
-        assertThat(afterTemplateEdit.lessons().get(1).updatedByTemplate()).isTrue();
 
         // §4.4 / invariant 2: перемещение не меняет контент
         courseService.reorderLessons(tutorId, aliceCourse.id(),
@@ -125,7 +121,7 @@ class CurriculumIntegrationTest {
         var derivedId = reordered.lessons().get(0).id();
         courseService.completeLesson(tutorId, aliceCourse.id(), derivedId);
         templateService.updateLesson(tutorId, template.id(), template.lessons().get(1).id(),
-                "Производная (v3)", "Смысл v3", 45);
+                "Производная (v3)", "Смысл v3");
         flushAndClear();
         var frozen = courseService.getStudentCurriculum(tutorId, student.id()).courses().get(0);
         assertThat(frozen.lessons().get(0).completed()).isTrue();
@@ -133,7 +129,7 @@ class CurriculumIntegrationTest {
 
         // invariant 4: пройденный урок неизменен — правка и сброс недоступны
         assertThatThrownBy(() -> courseService.updateLessonContent(tutorId, aliceCourse.id(), derivedId,
-                "Правка после прохождения", null, null))
+                "Правка после прохождения", null))
                 .isInstanceOf(ConflictException.class);
         assertThatThrownBy(() -> courseService.resetLessonContent(tutorId, aliceCourse.id(), derivedId))
                 .isInstanceOf(ConflictException.class);
@@ -158,18 +154,18 @@ class CurriculumIntegrationTest {
     @Test
     void ownLessonsAreIndependentAndHiddenLessonsStayHidden() {
         var tutorId = newTutor();
-        var student = studentService.createStudent(tutorId, "Вера", "Лис", null, null);
+        var student = studentService.createStudent(tutorId, "Вера", "Лис", null);
         var template = templateService.createTemplate(tutorId, "Алгебра", null);
-        template = templateService.addLesson(tutorId, template.id(), "A", null, 60);
-        template = templateService.addLesson(tutorId, template.id(), "B", null, 60);
+        template = templateService.addLesson(tutorId, template.id(), "A", null);
+        template = templateService.addLesson(tutorId, template.id(), "B", null);
 
         // §4.5 / invariant 7: свой урок — строка без ссылки, контент в оверлее
         var course = courseService.createCourse(tutorId, student.id(), null, "Мой курс");
-        course = courseService.addOwnLesson(tutorId, course.id(), "Своё введение", "Конспект", 30, TopicPriority.HIGH);
+        course = courseService.addOwnLesson(tutorId, course.id(), "Своё введение", "Конспект");
         assertThat(course.lessons()).singleElement().satisfies(l -> {
             assertThat(l.templateLessonId()).isNull();
             assertThat(l.title()).isEqualTo("Своё введение");
-            assertThat(l.priority()).isEqualTo(TopicPriority.HIGH);
+            assertThat(l.titleOverridden()).isTrue();
         });
 
         // §4.6: удаление связанного урока скрывает его из кандидатов (§4.9)
@@ -188,7 +184,7 @@ class CurriculumIntegrationTest {
                 .isEmpty();
 
         // §4.9: новый урок шаблона предлагается и добавляется явно, скрытие снимается
-        template = templateService.addLesson(tutorId, template.id(), "C", null, 60);
+        template = templateService.addLesson(tutorId, template.id(), "C", null);
         flushAndClear();
         var withNew = courseService.getStudentCurriculum(tutorId, student.id()).courses().stream()
                 .filter(c -> c.id() == afterDelete.getId())
@@ -239,129 +235,142 @@ class CurriculumIntegrationTest {
     }
 
     @Test
-    void resolvesDurationFieldAndDistinguishesEmptyOverrideFromInherited() {
+    void distinguishesEmptyOverrideFromInheritedField() {
         var tutorId = newTutor();
-        var student = studentService.createStudent(tutorId, "Ева", "Ким", null, null);
+        var student = studentService.createStudent(tutorId, "Ева", "Ким", null);
         var template = templateService.createTemplate(tutorId, "Физика", null);
-        template = templateService.addLesson(tutorId, template.id(), "Кинематика", "Описание шаблона", 60);
+        template = templateService.addLesson(tutorId, template.id(), "Кинематика", "Описание шаблона");
         var templateLessonId = template.lessons().get(0).id();
 
         var course = courseService.createCourse(tutorId, student.id(), template.id(), null);
         var lessonId = course.lessons().get(0).id();
-        assertThat(course.lessons()).singleElement()
-                .satisfies(l -> assertThat(l.durationMinutes()).isEqualTo(60));
+        assertThat(course.lessons()).singleElement().satisfies(l -> {
+            assertThat(l.title()).isEqualTo("Кинематика");
+            assertThat(l.description()).isEqualTo("Описание шаблона");
+            assertThat(l.titleOverridden()).isFalse();
+            assertThat(l.descriptionOverridden()).isFalse();
+        });
 
-        // §4.3: правка только длительности НЕ замораживает заголовок и описание
-        var overridden = courseService.updateLessonContent(
-                tutorId, course.id(), lessonId, null, null, 90).lessons().get(0);
-        assertThat(overridden.durationMinutes()).isEqualTo(90);
-        assertThat(overridden.durationOverridden()).isTrue();
-        assertThat(overridden.titleOverridden()).isFalse();
-        assertThat(overridden.descriptionOverridden()).isFalse();
+        // §4.3: правка одного заголовка не замораживает описание
+        var titleOnly = courseService.updateLessonContent(
+                tutorId, course.id(), lessonId, "Моя кинематика", null).lessons().get(0);
+        assertThat(titleOnly.title()).isEqualTo("Моя кинематика");
+        assertThat(titleOnly.titleOverridden()).isTrue();
+        assertThat(titleOnly.description()).isEqualTo("Описание шаблона");
+        assertThat(titleOnly.descriptionOverridden()).isFalse();
 
-        // Переопределённое поле стоит на месте, а остальные продолжают наследоваться
+        // Правка шаблона доезжает до унаследованного поля
         templateService.updateLesson(tutorId, template.id(), templateLessonId,
-                "Кинематика v2", "Описание v2", 45);
+                "Кинематика v2", "Описание v2");
         flushAndClear();
         var afterTemplateEdit = courseService.getStudentCurriculum(tutorId, student.id())
                 .courses().get(0).lessons().get(0);
-        assertThat(afterTemplateEdit.durationMinutes()).isEqualTo(90);
-        assertThat(afterTemplateEdit.title()).isEqualTo("Кинематика v2");
+        assertThat(afterTemplateEdit.title()).isEqualTo("Моя кинематика");
         assertThat(afterTemplateEdit.description()).isEqualTo("Описание v2");
 
-        // Правка одного заголовка не трогает описание и длительность
-        var titleOnly = courseService.updateLessonContent(
-                tutorId, course.id(), lessonId, "Моя кинематика", null, null).lessons().get(0);
-        assertThat(titleOnly.title()).isEqualTo("Моя кинематика");
-        assertThat(titleOnly.titleOverridden()).isTrue();
-        assertThat(titleOnly.description()).isEqualTo("Описание v2");
-        assertThat(titleOnly.descriptionOverridden()).isFalse();
-        assertThat(titleOnly.durationMinutes()).isEqualTo(90);
-
-        // Сброс возвращает все поля к шаблону, включая длительность
+        // Сброс возвращает оба поля к шаблону
         courseService.resetLessonContent(tutorId, course.id(), lessonId);
         flushAndClear();
         var reset = courseService.getStudentCurriculum(tutorId, student.id()).courses().get(0).lessons().get(0);
         assertThat(reset.title()).isEqualTo("Кинематика v2");
         assertThat(reset.description()).isEqualTo("Описание v2");
-        assertThat(reset.durationMinutes()).isEqualTo(45);
-        assertThat(reset.durationOverridden()).isFalse();
+        assertThat(reset.titleOverridden()).isFalse();
+        assertThat(reset.descriptionOverridden()).isFalse();
 
         // §4.1: «переопределено пустым» отличимо от «не переопределено»
-        courseService.updateLessonContent(tutorId, course.id(), lessonId, null, "", null);
+        courseService.updateLessonContent(tutorId, course.id(), lessonId, null, "");
         flushAndClear();
         var emptied = courseService.getStudentCurriculum(tutorId, student.id()).courses().get(0).lessons().get(0);
         assertThat(emptied.descriptionOverridden()).isTrue();
         assertThat(emptied.description()).isEmpty();
-        // Длительность осталась унаследованной, а не замороженной этой правкой
-        assertThat(emptied.durationOverridden()).isFalse();
-        assertThat(emptied.durationMinutes()).isEqualTo(45);
+        assertThat(emptied.titleOverridden()).isFalse();
 
         // Пустое переопределение не заполняется правкой шаблона
         templateService.updateLesson(tutorId, template.id(), templateLessonId,
-                "Кинематика v3", "Описание v3", 45);
+                "Кинематика v3", "Описание v3");
         flushAndClear();
         var stillEmpty = courseService.getStudentCurriculum(tutorId, student.id()).courses().get(0).lessons().get(0);
         assertThat(stillEmpty.description()).isEmpty();
         assertThat(stillEmpty.descriptionOverridden()).isTrue();
+        assertThat(stillEmpty.title()).isEqualTo("Кинематика v3");
 
-        // Снимок тоже замораживает длительность
+        // Снимок замораживает контент целиком
         courseService.completeLesson(tutorId, course.id(), lessonId);
         templateService.updateLesson(tutorId, template.id(), templateLessonId,
-                "Кинематика v4", "Описание v4", 30);
+                "Кинематика v4", "Описание v4");
         flushAndClear();
         var frozen = courseService.getStudentCurriculum(tutorId, student.id()).courses().get(0).lessons().get(0);
         assertThat(frozen.completed()).isTrue();
         assertThat(frozen.title()).isEqualTo("Кинематика v3");
-        assertThat(frozen.durationMinutes()).isEqualTo(45);
         assertThat(frozen.description()).isEmpty();
     }
 
+    /**
+     * Пройденный урок зафиксирован (§6.4): его нельзя переставить, снять
+     * с занятия или отвязать от шаблона. Планируемые уроки при этом остаются
+     * подвижными, а назначение на занятие работает для всех.
+     */
     @Test
-    void updatedByTemplateBadgeIsFalseOnAssignmentAndTrueAfterTemplateEdit() {
+    void completedLessonCannotBeReorderedUnassignedOrDetached() {
         var tutorId = newTutor();
-        var student = studentService.createStudent(tutorId, "Инга", "Ким", null, null);
-        var template = templateService.createTemplate(tutorId, "Биология", null);
-        template = templateService.addLesson(tutorId, template.id(), "Клетка", "Строение", 60);
-        var templateLessonId = template.lessons().get(0).id();
-
+        var student = studentService.createStudent(tutorId, "Лада", "Ким", null);
+        var template = templateService.createTemplate(tutorId, "Анализ", null);
+        for (var title : List.of("A", "B", "C")) {
+            template = templateService.addLesson(tutorId, template.id(), title, null);
+        }
         var course = courseService.createCourse(tutorId, student.id(), template.id(), null);
-        var lessonId = course.lessons().get(0).id();
+        var idA = course.lessons().get(0).id();
+        var idB = course.lessons().get(1).id();
+        var idC = course.lessons().get(2).id();
 
-        // Только что назначенный урок не считается «обновлённым преподавателем»
-        assertThat(course.lessons()).singleElement()
-                .satisfies(l -> assertThat(l.updatedByTemplate()).isFalse());
+        // Пройден средний урок.
+        courseService.completeLesson(tutorId, course.id(), idB);
         flushAndClear();
 
-        // Правка шаблона — бейдж загорается
-        templateService.updateLesson(tutorId, template.id(), templateLessonId,
-                "Клетка (v2)", "Строение v2", 60);
-        flushAndClear();
-        var afterEdit = courseService.getStudentCurriculum(tutorId, student.id()).courses().get(0).lessons().get(0);
-        assertThat(afterEdit.title()).isEqualTo("Клетка (v2)");
-        assertThat(afterEdit.updatedByTemplate()).isTrue();
+        // Перестановка, сдвигающая пройденный урок, запрещена.
+        assertThatThrownBy(() -> courseService.reorderLessons(tutorId, course.id(), List.of(idA, idC, idB)))
+                .isInstanceOf(ConflictException.class)
+                .extracting(e -> ((ConflictException) e).getCode())
+                .isEqualTo("LESSON_LOCKED");
 
-        // Явная отметка просмотра гасит бейдж
-        courseService.markLessonViewed(tutorId, course.id(), lessonId);
+        // Перестановка, при которой пройденный урок остаётся на месте, разрешена.
+        var swapped = courseService.reorderLessons(tutorId, course.id(), List.of(idC, idB, idA));
+        assertThat(swapped.lessons()).extracting(l -> l.id()).containsExactly(idC, idB, idA);
         flushAndClear();
-        var afterView = courseService.getStudentCurriculum(tutorId, student.id()).courses().get(0).lessons().get(0);
-        assertThat(afterView.updatedByTemplate()).isFalse();
-        assertThat(afterView.lastViewedAt()).isNotNull();
 
-        // У пройденного урока бейджа нет вовсе
-        courseService.completeLesson(tutorId, course.id(), lessonId);
-        templateService.updateLesson(tutorId, template.id(), templateLessonId,
-                "Клетка (v3)", "Строение v3", 60);
+        // Снятие пройденного урока с занятия запрещено.
+        var day = Instant.now().truncatedTo(ChronoUnit.MINUTES).plus(1, ChronoUnit.DAYS);
+        var classLesson = lessonService.createLesson(tutorId, student.id(), day, day.plus(1, ChronoUnit.HOURS));
+        courseService.assignLessonToClass(tutorId, course.id(), idB, classLesson.id());
         flushAndClear();
-        var done = courseService.getStudentCurriculum(tutorId, student.id()).courses().get(0).lessons().get(0);
-        assertThat(done.completed()).isTrue();
-        assertThat(done.updatedByTemplate()).isFalse();
+        assertThatThrownBy(() -> courseService.assignLessonToClass(tutorId, course.id(), idB, null))
+                .isInstanceOf(ConflictException.class)
+                .extracting(e -> ((ConflictException) e).getCode())
+                .isEqualTo("LESSON_LOCKED");
+
+        // Планируемый урок по-прежнему снимается с занятия.
+        courseService.assignLessonToClass(tutorId, course.id(), idA, classLesson.id());
+        flushAndClear();
+        var withoutPlanned = courseService.assignLessonToClass(tutorId, course.id(), idA, null);
+        assertThat(withoutPlanned.lessons()).filteredOn(l -> l.id() == idA)
+                .singleElement().satisfies(l -> assertThat(l.lessonId()).isNull());
+
+        // Отвязка пройденного урока запрещена.
+        assertThatThrownBy(() -> courseService.detachLesson(tutorId, course.id(), idB))
+                .isInstanceOf(ConflictException.class)
+                .extracting(e -> ((ConflictException) e).getCode())
+                .isEqualTo("LESSON_LOCKED");
+
+        // Планируемый урок отвязывается как раньше.
+        var detached = courseService.detachLesson(tutorId, course.id(), idC);
+        assertThat(detached.lessons()).filteredOn(l -> l.id() == idC)
+                .singleElement().satisfies(l -> assertThat(l.templateLessonId()).isNull());
     }
 
     @Test
     void ownCourseWithoutTemplateCanBeRenamedAndKeepsItsContent() {
         var tutorId = newTutor();
-        var student = studentService.createStudent(tutorId, "Жанна", "Ким", null, null);
+        var student = studentService.createStudent(tutorId, "Жанна", "Ким", null);
 
         // Свой курс: шаблона нет, контент целиком в оверлее
         var course = courseService.createCourse(tutorId, student.id(), null, "Мой курс");
@@ -387,10 +396,10 @@ class CurriculumIntegrationTest {
     @Test
     void deletingTemplateMaterializesInheritedContentForCoursesAndLessons() {
         var tutorId = newTutor();
-        var student = studentService.createStudent(tutorId, "Зоя", "Ким", null, null);
+        var student = studentService.createStudent(tutorId, "Зоя", "Ким", null);
         var template = templateService.createTemplate(tutorId, "Химия", "Описание шаблона");
-        template = templateService.addLesson(tutorId, template.id(), "Атомы", "Строение", 60);
-        template = templateService.addLesson(tutorId, template.id(), "Молекулы", "Связи", 45);
+        template = templateService.addLesson(tutorId, template.id(), "Атомы", "Строение");
+        template = templateService.addLesson(tutorId, template.id(), "Молекулы", "Связи");
         var templateId = template.id();
 
         var course = courseService.createCourse(tutorId, student.id(), templateId, null);
@@ -415,26 +424,23 @@ class CurriculumIntegrationTest {
                 .findFirst().orElseThrow();
         assertThat(planned.title()).isEqualTo("Атомы");
         assertThat(planned.description()).isEqualTo("Строение");
-        assertThat(planned.durationMinutes()).isEqualTo(60);
         assertThat(planned.templateLessonId()).isNull();
         // Пройденный урок по-прежнему отдаёт снимок
         var done = afterDelete.lessons().stream().filter(l -> l.completed()).findFirst().orElseThrow();
         assertThat(done.title()).isEqualTo("Молекулы");
-        assertThat(done.durationMinutes()).isEqualTo(45);
     }
 
     @Test
     void assignsCourseLessonsToClassesAndReassignsThemOnCancellation() {
         var tutorId = newTutor();
-        var student = studentService.createStudent(tutorId, "Гриша", "Ким", null, null);
+        var student = studentService.createStudent(tutorId, "Гриша", "Ким", null);
         var template = templateService.createTemplate(tutorId, "Геометрия", null);
-        template = templateService.addLesson(tutorId, template.id(), "Треугольники", null, 60);
-        template = templateService.addLesson(tutorId, template.id(), "Окружности", null, 60);
-        template = templateService.addLesson(tutorId, template.id(), "Векторы", null, 60);
+        template = templateService.addLesson(tutorId, template.id(), "Треугольники", null);
+        template = templateService.addLesson(tutorId, template.id(), "Окружности", null);
+        template = templateService.addLesson(tutorId, template.id(), "Векторы", null);
 
         var course = courseService.createCourse(tutorId, student.id(), template.id(), null);
         var lesson0 = course.lessons().get(0).id();
-        var lesson1 = course.lessons().get(1).id();
         var lesson2 = course.lessons().get(2).id();
 
         var day1 = Instant.now().truncatedTo(ChronoUnit.MINUTES).plus(1, ChronoUnit.DAYS);
@@ -467,10 +473,10 @@ class CurriculumIntegrationTest {
     @Test
     void compactLessonPositionsAfterCancellingPartiallyCompletedLesson() {
         var tutorId = newTutor();
-        var student = studentService.createStudent(tutorId, "Даша", "Ким", null, null);
+        var student = studentService.createStudent(tutorId, "Даша", "Ким", null);
         var template = templateService.createTemplate(tutorId, "Стереометрия", null);
         for (var title : List.of("A", "B", "C")) {
-            template = templateService.addLesson(tutorId, template.id(), title, null, 60);
+            template = templateService.addLesson(tutorId, template.id(), title, null);
         }
         var course = courseService.createCourse(tutorId, student.id(), template.id(), null);
         var idA = course.lessons().get(0).id();

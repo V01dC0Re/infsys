@@ -8,7 +8,6 @@ import com.infsys.curriculum.application.CourseTemplateView;
 import com.infsys.curriculum.application.LessonTopicSummary;
 import com.infsys.curriculum.application.StudentCourseService;
 import com.infsys.curriculum.application.StudentCourseView;
-import com.infsys.curriculum.domain.TopicPriority;
 import com.infsys.identity.application.TutorContext;
 import com.infsys.students.api.StudentController;
 import com.infsys.students.application.StudentService;
@@ -26,6 +25,7 @@ import java.util.List;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -48,17 +48,18 @@ class CurriculumAndStudentWebTest {
     @Test
     void studentCreateDeleteAndValidationWork() throws Exception {
         when(tutorContext.tutorId()).thenReturn(1L);
-        when(studentService.createStudent(1L, "Анна", "Иванова", "ОГЭ", "https://miro.com/b/1"))
-                .thenReturn(new StudentSummary(5L, "Анна", "Иванова", "ОГЭ", "https://miro.com/b/1"));
+        when(studentService.createStudent(1L, "Анна", "Иванова", "ОГЭ"))
+                .thenReturn(new StudentSummary(5L, "Анна", "Иванова", "ОГЭ"));
 
         mockMvc.perform(post("/api/v1/students")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                                {"firstName": "Анна", "lastName": "Иванова", "notes": "ОГЭ", "boardUrl": "https://miro.com/b/1"}
+                                {"firstName": "Анна", "lastName": "Иванова", "notes": "ОГЭ"}
                                 """))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.id").value(5))
-                .andExpect(jsonPath("$.boardUrl").value("https://miro.com/b/1"));
+                .andExpect(jsonPath("$.notes").value("ОГЭ"))
+                .andExpect(jsonPath("$.boardUrl").doesNotExist());
 
         mockMvc.perform(post("/api/v1/students")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -84,12 +85,12 @@ class CurriculumAndStudentWebTest {
 
         when(templateService.archiveLesson(1L, 3L, 20L))
                 .thenReturn(new CourseTemplateView(3L, "Алгебра", "Курс", List.of(
-                        new CourseTemplateView.TemplateLessonView(
-                                20L, 0, "Тема 1", null, 60, true, null))));
+                        new CourseTemplateView.TemplateLessonView(20L, 0, "Тема 1", null, true))));
 
         mockMvc.perform(delete("/api/v1/templates/3/lessons/20"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.lessons[0].archived").value(true));
+                .andExpect(jsonPath("$.lessons[0].archived").value(true))
+                .andExpect(jsonPath("$.lessons[0].durationMinutes").doesNotExist());
 
         when(courseService.createCourse(1L, 5L, 3L, null))
                 .thenReturn(course(8L, "Алгебра", false));
@@ -101,12 +102,12 @@ class CurriculumAndStudentWebTest {
                 .andExpect(jsonPath("$.title").value("Алгебра"));
 
         // Итоговый контент приходит с признаками переопределения/прохождения
-        when(courseService.updateLessonContent(eq(1L), eq(8L), eq(100L), eq("Своё"), eq("Описание"), eq(90)))
+        when(courseService.updateLessonContent(eq(1L), eq(8L), eq(100L), eq("Своё"), eq("Описание")))
                 .thenReturn(course(8L, "Алгебра", true));
 
         mockMvc.perform(put("/api/v1/courses/8/lessons/100")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"title\": \"Своё\", \"description\": \"Описание\", \"durationMinutes\": 90}"))
+                        .content("{\"title\": \"Своё\", \"description\": \"Описание\"}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.lessons[0].titleOverridden").value(true))
                 .andExpect(jsonPath("$.lessons[0].title").value("Своё"));
@@ -118,7 +119,7 @@ class CurriculumAndStudentWebTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.lessons[0].completed").value(true));
 
-        // Удаление пройденного урока без подтверждения — конфликт
+        // Полная замена состава уроков занятия
         when(courseService.assignClassTopics(eq(1L), eq(10L), eq(List.of(100L, 101L))))
                 .thenReturn(List.of(
                         new LessonTopicSummary(100L, "Тема 1", 0, (short) 0, false),
@@ -140,13 +141,41 @@ class CurriculumAndStudentWebTest {
                 .andExpect(jsonPath("$.code").value("COURSE_MISMATCH"));
     }
 
+    /** Удалённые вместе с приоритетом и бейджем эндпоинты не должны ожить. */
+    @Test
+    void removedPriorityAndViewEndpointsAreGone() throws Exception {
+        when(tutorContext.tutorId()).thenReturn(1L);
+
+        mockMvc.perform(patch("/api/v1/courses/8/lessons/100/priority")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"priority\": \"HIGH\"}"))
+                .andExpect(status().isNotFound());
+
+        mockMvc.perform(post("/api/v1/courses/8/lessons/100/view"))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void reorderOfCompletedLessonIsReportedAsConflict() throws Exception {
+        when(tutorContext.tutorId()).thenReturn(1L);
+        when(courseService.reorderLessons(1L, 8L, List.of(100L)))
+                .thenThrow(new ConflictException("LESSON_LOCKED",
+                        "Пройденный урок нельзя переставить: его позиция в списке зафиксирована"));
+
+        mockMvc.perform(put("/api/v1/courses/8/lessons/order")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"lessonIds\": [100]}"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("LESSON_LOCKED"));
+    }
+
     private static StudentCourseView course(long id, String title, boolean overridden) {
         return new StudentCourseView(
                 id, 5L, 3L, title, null, overridden, false,
                 List.of(new StudentCourseView.StudentLessonView(
-                        100L, id, 20L, 0, overridden ? "Своё" : title, null, 90,
-                        overridden, false, false,
-                        overridden, false, false, TopicPriority.STANDARD, null, null, (short) 0, null)),
+                        100L, id, 20L, 0, overridden ? "Своё" : title, null,
+                        overridden, false,
+                        overridden, false, null, (short) 0, null)),
                 List.of());
     }
 }

@@ -1,6 +1,5 @@
 package com.infsys.curriculum.application;
 
-import java.time.Instant;
 import java.util.List;
 
 /** Шаблон курса: поля уровня шаблона и его уроки, включая архивные. */
@@ -15,8 +14,6 @@ public record CourseTemplateView(
             int position,
             String title,
             String description,
-            Integer durationMinutes,
-            boolean archived,
-            Instant contentUpdatedAt) {
+            boolean archived) {
     }
 }

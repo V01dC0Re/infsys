@@ -51,9 +51,8 @@ public class LessonApplicationService {
                 .map(lesson -> {
                     var student = studentsById.get(lesson.getStudentId());
                     var studentName = student != null ? student.displayName() : "Ученик #" + lesson.getStudentId();
-                    var boardUrl = student != null ? student.boardUrl() : null;
                     var topics = topicsByLessonId.getOrDefault(lesson.getId(), List.of());
-                    return toView(lesson, studentName, boardUrl, topics);
+                    return toView(lesson, studentName, topics);
                 })
                 .toList();
         return new CalendarView(tutorId, result.timeZone(), result.bufferMinutes(), items);
@@ -67,7 +66,7 @@ public class LessonApplicationService {
         scheduleService.ensureSlotAvailable(tutorId, tutor.getBufferMinutes(), startAt, endAt, null);
 
         var saved = lessons.saveAndFlush(new Lesson(tutorId, studentId, startAt, endAt));
-        return toView(saved, student.displayName(), student.boardUrl(), List.of());
+        return toView(saved, student.displayName(), List.of());
     }
 
     @Transactional
@@ -149,19 +148,17 @@ public class LessonApplicationService {
     private LessonView buildDetailedView(long tutorId, Lesson lesson) {
         var student = studentService.requireOwned(tutorId, lesson.getStudentId());
         var topics = courseService.findTopicsForClass(lesson.getId());
-        return toView(lesson, student.displayName(), student.boardUrl(), topics);
+        return toView(lesson, student.displayName(), topics);
     }
 
     private static LessonView toView(Lesson lesson,
                                      String studentName,
-                                     String studentBoardUrl,
                                      List<LessonTopicSummary> topics) {
         var version = lesson.getVersion() != null ? lesson.getVersion() : 0;
         return new LessonView(
                 lesson.getId(),
                 lesson.getStudentId(),
                 studentName,
-                studentBoardUrl,
                 lesson.getStartAt(),
                 lesson.getEndAt(),
                 lesson.getStatus(),

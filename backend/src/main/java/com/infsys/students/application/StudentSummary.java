@@ -1,10 +1,6 @@
 package com.infsys.students.application;
 
-public record StudentSummary(long id, String firstName, String lastName, String notes, String boardUrl) {
-    public StudentSummary(long id, String firstName, String lastName, String notes) {
-        this(id, firstName, lastName, notes, null);
-    }
-
+public record StudentSummary(long id, String firstName, String lastName, String notes) {
     public String displayName() {
         if (lastName == null || lastName.isBlank()) {
             return firstName;

@@ -42,7 +42,7 @@ class LessonControllerWebTest {
         var end = Instant.parse("2035-03-05T08:00:00Z");
         when(service.getCalendar(eq(1L), any(), any(), eq(false)))
                 .thenReturn(new LessonApplicationService.CalendarView(1L, "Europe/Moscow", 5,
-                        List.of(new LessonView(10L, 2L, "Анна", null, start, end,
+                        List.of(new LessonView(10L, 2L, "Анна", start, end,
                                 LessonStatus.SCHEDULED, 0, null, null, List.of()))));
 
         mockMvc.perform(get("/api/v1/lessons")
@@ -61,7 +61,7 @@ class LessonControllerWebTest {
         var start = Instant.parse("2035-03-05T07:00:00Z");
         var end = Instant.parse("2035-03-05T08:00:00Z");
         when(service.createLesson(1L, 2L, start, end))
-                .thenReturn(new LessonView(15L, 2L, "Анна", null, start, end,
+                .thenReturn(new LessonView(15L, 2L, "Анна", start, end,
                         LessonStatus.SCHEDULED, 0, null, null, List.of()));
 
         mockMvc.perform(post("/api/v1/lessons")
