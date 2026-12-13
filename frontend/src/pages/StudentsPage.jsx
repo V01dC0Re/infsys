@@ -24,7 +24,7 @@ import {
 } from '../api/client'
 import AppHeader from '../components/AppHeader'
 import { formatShortDateTime } from '../utils/dateTime'
-import { canReorder, moveWithinFullOrder } from '../utils/lessonOrder'
+import { canMoveToGap, gapFromPointer, moveToGap } from '../utils/lessonOrder'
 
 export default function StudentsPage() {
   const { studentId: routeStudentId } = useParams()
@@ -82,9 +82,10 @@ export default function StudentsPage() {
   // Уроки «удалён из шаблона» скрыты по умолчанию: API отдаёт их всегда.
   const [showRemoved, setShowRemoved] = useState(false)
 
-  // Перетаскивание уроков (нативный HTML5 drag&drop)
+  // Перетаскивание уроков (нативный HTML5 drag&drop): подсвечивается не строка,
+  // а разрыв между уроками, куда урок и встанет.
   const [draggingLessonId, setDraggingLessonId] = useState(null)
-  const [dragOverLessonId, setDragOverLessonId] = useState(null)
+  const [dropGap, setDropGap] = useState(null)
 
   // Выбранное занятие для привязки у каждого урока (lessonId -> classId)
   const [classSelections, setClassSelections] = useState({})
@@ -449,35 +450,53 @@ export default function StudentsPage() {
     setDraggingLessonId(lessonId)
   }
 
-  const handleDragOver = (event, targetId) => {
-    if (draggingLessonId == null || draggingLessonId === targetId) {
+  /**
+   * Линия показывает разрыв под курсором: верхняя половина строки — перед ней,
+   * нижняя — после. Поэтому верхняя половина первой строки — начало списка,
+   * а нижняя половина последней — его конец.
+   */
+  const gapForRow = (event, index) =>
+    gapFromPointer(index, event.currentTarget.getBoundingClientRect(), event.clientY)
+
+  const handleDragOver = (event, index) => {
+    if (draggingLessonId == null || !activeCourse) {
       return
     }
-    // Подсвечиваем и разрешаем drop только там, где перестановка допустима.
+    const gap = gapForRow(event, index)
+    // Линию показываем и drop разрешаем только в допустимом разрыве:
+    // пройденный урок — фиксированный разделитель, через него тащить нельзя.
     if (
-      !canReorder(activeCourse?.lessons ?? [], draggingLessonId, targetId, {
+      !canMoveToGap(activeCourse.lessons, draggingLessonId, gap, {
         blockedIds: completedLessonIds,
         hiddenIds: hiddenLessonIds,
       })
     ) {
+      setDropGap(null)
       return
     }
     event.preventDefault()
     event.dataTransfer.dropEffect = 'move'
-    setDragOverLessonId(targetId)
+    setDropGap(gap)
   }
 
   const handleDragEnd = () => {
     setDraggingLessonId(null)
-    setDragOverLessonId(null)
+    setDropGap(null)
   }
 
-  const handleDropLesson = async (event, targetId) => {
+  const handleDragLeaveList = (event) => {
+    if (!event.currentTarget.contains(event.relatedTarget)) {
+      setDropGap(null)
+    }
+  }
+
+  const handleDropLesson = async (event, index) => {
     event.preventDefault()
     const draggedId = draggingLessonId ?? Number(event.dataTransfer.getData('text/plain'))
+    const gap = dropGap ?? gapForRow(event, index)
     handleDragEnd()
     if (!activeCourse || draggedId == null || Number.isNaN(draggedId)) return
-    const nextOrder = moveWithinFullOrder(activeCourse.lessons, draggedId, targetId, {
+    const nextOrder = moveToGap(activeCourse.lessons, draggedId, gap, {
       blockedIds: completedLessonIds,
       hiddenIds: hiddenLessonIds,
     })
@@ -867,7 +886,7 @@ export default function StudentsPage() {
                             Все уроки курса удалены из шаблона — включите показ удалённых.
                           </p>
                         ) : (
-                          <ul className="curriculum-list">
+                          <ul className="curriculum-list" onDragLeave={handleDragLeaveList}>
                             {visibleCourseLessons.map((lesson, index) => {
                               const hasNext = index + 1 < visibleCourseLessons.length
                               const selectedClass =
@@ -879,19 +898,26 @@ export default function StudentsPage() {
                                 'curriculum-row-col',
                                 lesson.removedFromTemplate ? 'curriculum-row-archived' : '',
                                 draggingLessonId === lesson.id ? 'curriculum-row-dragging' : '',
-                                dragOverLessonId === lesson.id ? 'curriculum-row-drop-target' : '',
                               ]
                                 .filter(Boolean)
                                 .join(' ')
 
                               return (
-                                <li
+                                  <li
                                   key={lesson.id}
+                                  data-lesson-row={lesson.id}
+                                  data-drop-before={dropGap === index ? 'true' : 'false'}
+                                  data-drop-after={
+                                    dropGap === visibleCourseLessons.length &&
+                                    index === visibleCourseLessons.length - 1
+                                      ? 'true'
+                                      : 'false'
+                                  }
                                   className={rowClass}
                                   draggable={!lesson.completed && !saving && editingLessonId !== lesson.id}
                                   onDragStart={(event) => handleDragStart(event, lesson.id)}
-                                  onDragOver={(event) => handleDragOver(event, lesson.id)}
-                                  onDrop={(event) => handleDropLesson(event, lesson.id)}
+                                  onDragOver={(event) => handleDragOver(event, index)}
+                                  onDrop={(event) => handleDropLesson(event, index)}
                                   onDragEnd={handleDragEnd}
                                 >
                                   {editingLessonId === lesson.id ? (

@@ -11,7 +11,7 @@ import {
   updateTemplateLesson,
 } from '../api/client'
 import AppHeader from '../components/AppHeader'
-import { moveWithinFullOrder } from '../utils/lessonOrder'
+import { canMoveToGap, gapFromPointer, moveToGap } from '../utils/lessonOrder'
 
 export default function TemplatesPage() {
   const [templates, setTemplates] = useState([])
@@ -38,9 +38,10 @@ export default function TemplatesPage() {
   // они появляются только по явному переключателю.
   const [showArchived, setShowArchived] = useState(false)
 
-  // Перетаскивание уроков (нативный HTML5 drag&drop)
+  // Перетаскивание уроков (нативный HTML5 drag&drop): подсвечивается не строка,
+  // а разрыв между уроками, куда урок и встанет.
   const [draggingLessonId, setDraggingLessonId] = useState(null)
-  const [dragOverLessonId, setDragOverLessonId] = useState(null)
+  const [dropGap, setDropGap] = useState(null)
 
   const [saving, setSaving] = useState(false)
 
@@ -239,29 +240,48 @@ export default function TemplatesPage() {
     setDraggingLessonId(lessonId)
   }
 
-  const handleDragOver = (event, lessonId) => {
-    if (draggingLessonId == null || draggingLessonId === lessonId) {
+  /**
+   * Линия показывает разрыв под курсором: верхняя половина строки — перед ней,
+   * нижняя — после. Поэтому верхняя половина первой строки — начало списка,
+   * а нижняя половина последней — его конец.
+   */
+  const gapForRow = (event, index) =>
+    gapFromPointer(index, event.currentTarget.getBoundingClientRect(), event.clientY)
+
+  const handleDragOver = (event, index) => {
+    if (draggingLessonId == null || !selected) {
       return
     }
-    // preventDefault разрешает drop на этом элементе.
+    const gap = gapForRow(event, index)
+    if (!canMoveToGap(selected.lessons, draggingLessonId, gap, { hiddenIds: hiddenLessonIds })) {
+      // Недопустимый разрыв: линии нет, drop не разрешаем.
+      setDropGap(null)
+      return
+    }
+    // preventDefault разрешает drop: только в допустимом разрыве.
     event.preventDefault()
     event.dataTransfer.dropEffect = 'move'
-    setDragOverLessonId(lessonId)
+    setDropGap(gap)
   }
 
   const handleDragEnd = () => {
     setDraggingLessonId(null)
-    setDragOverLessonId(null)
+    setDropGap(null)
   }
 
-  const handleDropLesson = async (event, targetId) => {
+  const handleDragLeaveList = (event) => {
+    if (!event.currentTarget.contains(event.relatedTarget)) {
+      setDropGap(null)
+    }
+  }
+
+  const handleDropLesson = async (event, index) => {
     event.preventDefault()
     const draggedId = draggingLessonId ?? Number(event.dataTransfer.getData('text/plain'))
+    const gap = dropGap ?? gapForRow(event, index)
     handleDragEnd()
     if (!selected || draggedId == null || Number.isNaN(draggedId)) return
-    const nextOrder = moveWithinFullOrder(selected.lessons, draggedId, targetId, {
-      hiddenIds: hiddenLessonIds,
-    })
+    const nextOrder = moveToGap(selected.lessons, draggedId, gap, { hiddenIds: hiddenLessonIds })
     if (!nextOrder) return
 
     setSaving(true)
@@ -442,24 +462,30 @@ export default function TemplatesPage() {
                 ) : visibleLessons.length === 0 ? (
                   <p className="empty-note">Все уроки удалены из шаблона — включите показ удалённых.</p>
                 ) : (
-                  <ul className="curriculum-list">
+                  <ul className="curriculum-list" onDragLeave={handleDragLeaveList}>
                     {visibleLessons.map((lesson, index) => (
-                      <li
-                        key={lesson.id}
-                        className={[
-                          'curriculum-row',
-                          lesson.archived ? 'curriculum-row-archived' : '',
-                          draggingLessonId === lesson.id ? 'curriculum-row-dragging' : '',
-                          dragOverLessonId === lesson.id ? 'curriculum-row-drop-target' : '',
-                        ]
-                          .filter(Boolean)
-                          .join(' ')}
-                        draggable={!saving && editingLessonId !== lesson.id}
-                        onDragStart={(event) => handleDragStart(event, lesson.id)}
-                        onDragOver={(event) => handleDragOver(event, lesson.id)}
-                        onDrop={(event) => handleDropLesson(event, lesson.id)}
-                        onDragEnd={handleDragEnd}
-                      >
+                        <li
+                          key={lesson.id}
+                          data-lesson-row={lesson.id}
+                          data-drop-before={dropGap === index ? 'true' : 'false'}
+                          data-drop-after={
+                            dropGap === visibleLessons.length && index === visibleLessons.length - 1
+                              ? 'true'
+                              : 'false'
+                          }
+                          className={[
+                            'curriculum-row',
+                            lesson.archived ? 'curriculum-row-archived' : '',
+                            draggingLessonId === lesson.id ? 'curriculum-row-dragging' : '',
+                          ]
+                            .filter(Boolean)
+                            .join(' ')}
+                          draggable={!saving && editingLessonId !== lesson.id}
+                          onDragStart={(event) => handleDragStart(event, lesson.id)}
+                          onDragOver={(event) => handleDragOver(event, index)}
+                          onDrop={(event) => handleDropLesson(event, index)}
+                          onDragEnd={handleDragEnd}
+                        >
                         {editingLessonId === lesson.id ? (
                           <form className="stack-sm full-width" onSubmit={handleSaveLesson}>
                             <label className="field">
@@ -535,7 +561,7 @@ export default function TemplatesPage() {
                             </div>
                           </>
                         )}
-                      </li>
+                        </li>
                     ))}
                   </ul>
                 )}

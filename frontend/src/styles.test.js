@@ -51,8 +51,24 @@ describe('styles.css: перестановка уроков drag&drop', () => {
     expect(handle).toContain('user-select: none')
   })
 
-  it('цель перетаскивания подсвечивается', () => {
-    expect(ruleBody('.curriculum-row-drop-target')).toContain('border-color')
+  it('вместо подсветки строки рисуется линия вставки в разрыве', () => {
+    // Подсветка соседней строки убрана: линия показывает место вставки.
+    expect(ruleBody('.curriculum-row-drop-target')).toBeNull()
+    expect(ruleBody('.curriculum-drop-line')).toBeNull()
+  })
+
+  it('линия вставки — псевдоэлемент строки, не влияющий на раскладку', () => {
+    const active = css.slice(css.indexOf(".curriculum-row[data-drop-before='true']::before,"))
+    const block = active.slice(0, active.indexOf('}'))
+    expect(block).toContain('position: absolute')
+    expect(block).toContain('height: 3px')
+    expect(block).toContain('background: var(--accent)')
+    expect(block).toContain('pointer-events: none')
+  })
+
+  it('линия есть и над строкой, и под строкой', () => {
+    expect(css).toContain(".curriculum-row[data-drop-before='true']::before {")
+    expect(css).toContain(".curriculum-row[data-drop-after='true']::after {")
   })
 
   it('стили удалённых управлений не возвращаются', () => {

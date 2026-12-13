@@ -1159,6 +1159,7 @@ button {
 }
 
 .curriculum-row {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 12px;
@@ -1200,9 +1201,30 @@ button {
   opacity: 0.5;
 }
 
-.curriculum-row-drop-target {
-  border-color: var(--accent);
+/*
+ * Линия вставки: подсвечивается не соседний урок, а разрыв между строками.
+ * Линия — псевдоэлемент строки, поэтому не участвует в раскладке grid-списка
+ * и не сдвигает строки при появлении и исчезновении.
+ */
+.curriculum-row[data-drop-before='true']::before,
+.curriculum-row[data-drop-after='true']::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--accent);
   box-shadow: 0 0 0 2px var(--accent-soft);
+  pointer-events: none;
+}
+
+.curriculum-row[data-drop-before='true']::before {
+  top: -7px;
+}
+
+.curriculum-row[data-drop-after='true']::after {
+  bottom: -7px;
 }
 
 .item-check {

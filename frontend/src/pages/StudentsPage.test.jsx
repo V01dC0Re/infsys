@@ -97,13 +97,53 @@ function dataTransferMock(draggedId) {
   }
 }
 
-function dragLesson(fromTitle, toTitle) {
+/**
+ * fireEvent.dragOver не переносит clientY, а от него зависит выбор разрыва
+ * (верхняя половина строки — перед ней, нижняя — после). Собираем событие
+ * вручную, чтобы проверять настоящую геометрию вставки.
+ */
+function dragEvent(type, dataTransfer, clientY) {
+  const event = new MouseEvent(type, { bubbles: true, cancelable: true, clientY })
+  Object.defineProperty(event, 'dataTransfer', { value: dataTransfer })
+  return event
+}
+
+function dragLesson(fromTitle, toTitle, clientY) {
   const from = lessonRow(fromTitle)
   const to = lessonRow(toTitle)
   const dataTransfer = dataTransferMock(fromTitle.replace(/\D/g, ''))
-  fireEvent.dragStart(from, { dataTransfer })
-  fireEvent.dragOver(to, { dataTransfer })
-  fireEvent.drop(to, { dataTransfer })
+  fireEvent(from, dragEvent('dragstart', dataTransfer, 0))
+  fireEvent(to, dragEvent('dragover', dataTransfer, clientY))
+  fireEvent(to, dragEvent('drop', dataTransfer, clientY))
+}
+
+/**
+ * jsdom не считает раскладку: подменяем getBoundingClientRect строк.
+ * Строки по 40px с промежутком 10px: середина i-й строки — i*50 + 20.
+ */
+function stubRowRects() {
+  const original = HTMLElement.prototype.getBoundingClientRect
+  HTMLElement.prototype.getBoundingClientRect = function () {
+    const row = this.matches?.('[data-lesson-row]') ? this : this.closest?.('[data-lesson-row]')
+    if (!row) {
+      return { top: 0, left: 0, right: 0, bottom: 0, width: 0, height: 0, x: 0, y: 0 }
+    }
+    const rows = [...row.parentElement.querySelectorAll('[data-lesson-row]')]
+    const index = rows.indexOf(row)
+    return {
+      top: index * 50,
+      height: 40,
+      bottom: index * 50 + 40,
+      left: 0,
+      right: 400,
+      width: 400,
+      x: 0,
+      y: index * 50,
+    }
+  }
+  return () => {
+    HTMLElement.prototype.getBoundingClientRect = original
+  }
 }
 
 /** Промис, который разрешается вручную — так управляем порядком ответов. */
@@ -236,14 +276,20 @@ describe('StudentsPage: перестановка уроков drag&drop', () => 
       ]),
     )
 
-    renderPage('/students/1')
-    await screen.findByText('Урок 100')
+    const restore = stubRowRects()
+    try {
+      renderPage('/students/1')
+      await screen.findByText('Урок 100')
 
-    dragLesson('Урок 102', 'Урок 100')
+      // Верхняя половина первой строки — вставка в начало списка.
+      dragLesson('Урок 102', 'Урок 100', 5)
 
-    await waitFor(() => {
-      expect(api.reorderCourseLessons).toHaveBeenCalledWith(10, [102, 101, 100])
-    })
+      await waitFor(() => {
+        expect(api.reorderCourseLessons).toHaveBeenCalledWith(10, [102, 101, 100])
+      })
+    } finally {
+      restore()
+    }
   })
 
   it('не даёт перетащить пройденный урок и переставить уроки через него', async () => {
@@ -261,9 +307,45 @@ describe('StudentsPage: перестановка уроков drag&drop', () => 
       within(completedRow).queryByTitle('Перетащите, чтобы изменить порядок'),
     ).not.toBeInTheDocument()
 
-    dragLesson('Урок 100', 'Урок 102')
+    dragLesson('Урок 100', 'Урок 102', 5)
 
     expect(api.reorderCourseLessons).not.toHaveBeenCalled()
+  })
+})
+
+describe('StudentsPage: линия вставки между уроками', () => {
+  it('не показывает линию через пройденный урок, но показывает внутри сегмента', async () => {
+    // 101 — пройденный разделитель; сегменты: [100] и [102, 103].
+    api.fetchStudentCurriculum.mockResolvedValue(
+      curriculum('Курс Анны', [
+        lesson(100),
+        lesson(101, { completed: true }),
+        lesson(102),
+        lesson(103),
+      ]),
+    )
+    const restore = stubRowRects()
+    try {
+      renderPage('/students/1')
+      await screen.findByText('Урок 100')
+
+      const rows = ['Урок 100', 'Урок 101', 'Урок 102', 'Урок 103'].map(lessonRow)
+      const dataTransfer = dataTransferMock(103)
+      fireEvent(rows[3], dragEvent('dragstart', dataTransfer, 0))
+
+      // Верхняя половина второй строки — разрыв через пройденный урок: линии нет.
+      fireEvent(rows[1], dragEvent('dragover', dataTransfer, 55))
+      expect(rows.every((row) => row.getAttribute('data-drop-before') === 'false')).toBe(true)
+      expect(rows.every((row) => row.getAttribute('data-drop-after') === 'false')).toBe(true)
+
+      // Верхняя половина третьей строки — разрыв внутри своего сегмента: линия есть.
+      fireEvent(rows[2], dragEvent('dragover', dataTransfer, 105))
+      expect(rows[2].getAttribute('data-drop-before')).toBe('true')
+
+      fireEvent(rows[3], dragEvent('dragend', dataTransfer, 0))
+    } finally {
+      restore()
+    }
   })
 })
 
