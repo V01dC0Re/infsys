@@ -44,6 +44,25 @@ describe('styles.css: перенос текста в модалке урока',
   })
 })
 
+describe('styles.css: перестановка уроков drag&drop', () => {
+  it('drag-handle показывает, что урок можно тащить', () => {
+    const handle = ruleBody('.drag-handle')
+    expect(handle).toContain('cursor: grab')
+    expect(handle).toContain('user-select: none')
+  })
+
+  it('цель перетаскивания подсвечивается', () => {
+    expect(ruleBody('.curriculum-row-drop-target')).toContain('border-color')
+  })
+
+  it('стили удалённых управлений не возвращаются', () => {
+    // Стрелки «выше/ниже» заменены drag&drop, приоритет и статистика календаря удалены.
+    expect(ruleBody('.mini-btn')).toBeNull()
+    expect(ruleBody('.priority-pill')).toBeNull()
+    expect(ruleBody('.stat')).toBeNull()
+  })
+})
+
 describe('styles.css: событие в календаре не выходит за блок', () => {
   it('контейнер события ограничивает высоту', () => {
     // Селектор составной: .fc-custom-lesson, .fc-custom-slot { ... }

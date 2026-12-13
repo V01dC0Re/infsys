@@ -11,6 +11,7 @@ import {
   updateTemplateLesson,
 } from '../api/client'
 import AppHeader from '../components/AppHeader'
+import { moveWithinFullOrder } from '../utils/lessonOrder'
 
 export default function TemplatesPage() {
   const [templates, setTemplates] = useState([])
@@ -27,13 +28,19 @@ export default function TemplatesPage() {
   const [editTplDescription, setEditTplDescription] = useState('')
 
   const [newLessonTitle, setNewLessonTitle] = useState('')
-  const [newLessonDuration, setNewLessonDuration] = useState('60')
   const [newLessonDescription, setNewLessonDescription] = useState('')
 
   const [editingLessonId, setEditingLessonId] = useState(null)
   const [editLessonTitle, setEditLessonTitle] = useState('')
-  const [editLessonDuration, setEditLessonDuration] = useState('')
   const [editLessonDescription, setEditLessonDescription] = useState('')
+
+  // Архивные уроки скрыты по умолчанию: API отдаёт их всегда, но в списке
+  // они появляются только по явному переключателю.
+  const [showArchived, setShowArchived] = useState(false)
+
+  // Перетаскивание уроков (нативный HTML5 drag&drop)
+  const [draggingLessonId, setDraggingLessonId] = useState(null)
+  const [dragOverLessonId, setDragOverLessonId] = useState(null)
 
   const [saving, setSaving] = useState(false)
 
@@ -71,6 +78,14 @@ export default function TemplatesPage() {
   }, [loadTemplates])
 
   const selected = templates.find((t) => t.id === selectedId) || null
+  const visibleLessons = selected
+    ? selected.lessons.filter((lesson) => showArchived || !lesson.archived)
+    : []
+  const archivedCount = selected ? selected.lessons.filter((lesson) => lesson.archived).length : 0
+  // Скрытые уроки остаются на своих позициях: в reorder уходит полный список.
+  const hiddenLessonIds = selected
+    ? selected.lessons.filter((lesson) => lesson.archived && !showArchived).map((lesson) => lesson.id)
+    : []
 
   const replaceTemplateInState = (updated) => {
     setTemplates((prev) => prev.map((t) => (t.id === updated.id ? updated : t)))
@@ -151,11 +166,9 @@ export default function TemplatesPage() {
     setSaving(true)
     setError('')
     try {
-      const duration = newLessonDuration ? Number(newLessonDuration) : null
       const updated = await addTemplateLesson(selected.id, {
         title: newLessonTitle.trim(),
         description: newLessonDescription.trim() || null,
-        durationMinutes: duration && duration > 0 ? duration : null,
       })
       replaceTemplateInState(updated)
       setNewLessonTitle('')
@@ -170,7 +183,6 @@ export default function TemplatesPage() {
   const startEditLesson = (lesson) => {
     setEditingLessonId(lesson.id)
     setEditLessonTitle(lesson.title)
-    setEditLessonDuration(lesson.durationMinutes ? String(lesson.durationMinutes) : '')
     setEditLessonDescription(lesson.description || '')
   }
 
@@ -180,11 +192,9 @@ export default function TemplatesPage() {
     setSaving(true)
     setError('')
     try {
-      const duration = editLessonDuration ? Number(editLessonDuration) : null
       const updated = await updateTemplateLesson(selected.id, editingLessonId, {
         title: editLessonTitle.trim(),
         description: editLessonDescription.trim() || null,
-        durationMinutes: duration && duration > 0 ? duration : null,
       })
       replaceTemplateInState(updated)
       setEditingLessonId(null)
@@ -223,18 +233,41 @@ export default function TemplatesPage() {
     }
   }
 
-  const moveLesson = async (index, delta) => {
-    if (!selected) return
-    const target = index + delta
-    const list = [...selected.lessons]
-    if (target < 0 || target >= list.length) return
-    const [moved] = list.splice(index, 1)
-    list.splice(target, 0, moved)
+  const handleDragStart = (event, lessonId) => {
+    event.dataTransfer.effectAllowed = 'move'
+    event.dataTransfer.setData('text/plain', String(lessonId))
+    setDraggingLessonId(lessonId)
+  }
+
+  const handleDragOver = (event, lessonId) => {
+    if (draggingLessonId == null || draggingLessonId === lessonId) {
+      return
+    }
+    // preventDefault разрешает drop на этом элементе.
+    event.preventDefault()
+    event.dataTransfer.dropEffect = 'move'
+    setDragOverLessonId(lessonId)
+  }
+
+  const handleDragEnd = () => {
+    setDraggingLessonId(null)
+    setDragOverLessonId(null)
+  }
+
+  const handleDropLesson = async (event, targetId) => {
+    event.preventDefault()
+    const draggedId = draggingLessonId ?? Number(event.dataTransfer.getData('text/plain'))
+    handleDragEnd()
+    if (!selected || draggedId == null || Number.isNaN(draggedId)) return
+    const nextOrder = moveWithinFullOrder(selected.lessons, draggedId, targetId, {
+      hiddenIds: hiddenLessonIds,
+    })
+    if (!nextOrder) return
 
     setSaving(true)
     setError('')
     try {
-      const updated = await reorderTemplateLessons(selected.id, list.map((t) => t.id))
+      const updated = await reorderTemplateLessons(selected.id, nextOrder.map((lesson) => lesson.id))
       replaceTemplateInState(updated)
     } catch (err) {
       setError(err.message)
@@ -389,38 +422,55 @@ export default function TemplatesPage() {
 
               <section className="card">
                 <div className="section-head">
-                  <h2>Уроки шаблона ({selected.lessons.length})</h2>
+                  <h2>
+                    Уроки шаблона ({visibleLessons.length}
+                    {archivedCount > 0 ? ` из ${selected.lessons.length}` : ''})
+                  </h2>
+                  {archivedCount > 0 && (
+                    <button
+                      type="button"
+                      className="text-button"
+                      onClick={() => setShowArchived((prev) => !prev)}
+                    >
+                      {showArchived ? 'Скрыть удалённые' : `Показать удалённые (${archivedCount})`}
+                    </button>
+                  )}
                 </div>
 
                 {selected.lessons.length === 0 ? (
                   <p className="empty-note">Добавьте первый урок курса в форме ниже.</p>
+                ) : visibleLessons.length === 0 ? (
+                  <p className="empty-note">Все уроки удалены из шаблона — включите показ удалённых.</p>
                 ) : (
                   <ul className="curriculum-list">
-                    {selected.lessons.map((lesson, index) => (
-                      <li key={lesson.id} className={lesson.archived ? 'curriculum-row curriculum-row-archived' : 'curriculum-row'}>
+                    {visibleLessons.map((lesson, index) => (
+                      <li
+                        key={lesson.id}
+                        className={[
+                          'curriculum-row',
+                          lesson.archived ? 'curriculum-row-archived' : '',
+                          draggingLessonId === lesson.id ? 'curriculum-row-dragging' : '',
+                          dragOverLessonId === lesson.id ? 'curriculum-row-drop-target' : '',
+                        ]
+                          .filter(Boolean)
+                          .join(' ')}
+                        draggable={!saving && editingLessonId !== lesson.id}
+                        onDragStart={(event) => handleDragStart(event, lesson.id)}
+                        onDragOver={(event) => handleDragOver(event, lesson.id)}
+                        onDrop={(event) => handleDropLesson(event, lesson.id)}
+                        onDragEnd={handleDragEnd}
+                      >
                         {editingLessonId === lesson.id ? (
                           <form className="stack-sm full-width" onSubmit={handleSaveLesson}>
-                            <div className="field-row">
-                              <label className="field">
-                                <span>Название урока</span>
-                                <input
-                                  type="text"
-                                  value={editLessonTitle}
-                                  onChange={(e) => setEditLessonTitle(e.target.value)}
-                                  required
-                                />
-                              </label>
-                              <label className="field">
-                                <span>Длит., мин</span>
-                                <input
-                                  type="number"
-                                  min="5"
-                                  step="5"
-                                  value={editLessonDuration}
-                                  onChange={(e) => setEditLessonDuration(e.target.value)}
-                                />
-                              </label>
-                            </div>
+                            <label className="field">
+                              <span>Название урока</span>
+                              <input
+                                type="text"
+                                value={editLessonTitle}
+                                onChange={(e) => setEditLessonTitle(e.target.value)}
+                                required
+                              />
+                            </label>
                             <label className="field">
                               <span>Описание</span>
                               <textarea
@@ -445,25 +495,10 @@ export default function TemplatesPage() {
                         ) : (
                           <>
                             <div className="order-controls">
-                              <button
-                                type="button"
-                                className="mini-btn"
-                                disabled={index === 0 || saving}
-                                onClick={() => moveLesson(index, -1)}
-                                title="Поднять выше"
-                              >
-                                ↑
-                              </button>
+                              <span className="drag-handle" title="Перетащите, чтобы изменить порядок">
+                                ⠿
+                              </span>
                               <span className="topic-pos">#{index + 1}</span>
-                              <button
-                                type="button"
-                                className="mini-btn"
-                                disabled={index === selected.lessons.length - 1 || saving}
-                                onClick={() => moveLesson(index, 1)}
-                                title="Опустить ниже"
-                              >
-                                ↓
-                              </button>
                             </div>
 
                             <div className="curriculum-body">
@@ -471,9 +506,6 @@ export default function TemplatesPage() {
                                 <strong>{lesson.title}</strong>
                                 {lesson.archived && (
                                   <span className="meta-chip meta-chip-muted">удалён из шаблона</span>
-                                )}
-                                {lesson.durationMinutes && (
-                                  <span className="meta-chip">{lesson.durationMinutes} мин</span>
                                 )}
                               </div>
                               {lesson.description && <p className="curriculum-desc">{lesson.description}</p>}
@@ -510,30 +542,17 @@ export default function TemplatesPage() {
 
                 <form className="add-box" onSubmit={handleAddLesson}>
                   <h3>Добавить урок в шаблон</h3>
-                  <div className="field-row">
-                    <label className="field">
-                      <span>Название урока</span>
-                      <input
-                        type="text"
-                        placeholder="Например, Тригонометрические уравнения"
-                        value={newLessonTitle}
-                        onChange={(e) => setNewLessonTitle(e.target.value)}
-                        disabled={saving}
-                        required
-                      />
-                    </label>
-                    <label className="field">
-                      <span>Длительность, мин</span>
-                      <input
-                        type="number"
-                        min="5"
-                        step="5"
-                        value={newLessonDuration}
-                        onChange={(e) => setNewLessonDuration(e.target.value)}
-                        disabled={saving}
-                      />
-                    </label>
-                  </div>
+                  <label className="field">
+                    <span>Название урока</span>
+                    <input
+                      type="text"
+                      placeholder="Например, Тригонометрические уравнения"
+                      value={newLessonTitle}
+                      onChange={(e) => setNewLessonTitle(e.target.value)}
+                      disabled={saving}
+                      required
+                    />
+                  </label>
                   <label className="field">
                     <span>Описание (необязательно)</span>
                     <textarea

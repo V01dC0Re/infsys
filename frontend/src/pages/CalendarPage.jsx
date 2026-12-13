@@ -131,9 +131,6 @@ export default function CalendarPage() {
     }
   }
 
-  const activeLessonsCount = lessons.filter((item) => item.status !== 'CANCELLED').length
-  const totalFreeHours = Math.round(slots.reduce((sum, slot) => sum + slot.minutes, 0) / 60)
-
   const openDefaultCreate = () => {
     const base = new Date()
     base.setMinutes(0, 0, 0)
@@ -231,17 +228,6 @@ export default function CalendarPage() {
                 Рабочий день {workDay.start}–{workDay.end}
               </li>
             </ul>
-          </section>
-
-          <section className="card card-stats">
-            <div className="stat">
-              <span className="stat-value">{activeLessonsCount}</span>
-              <span className="stat-label">уроков в сетке</span>
-            </div>
-            <div className="stat">
-              <span className="stat-value">{showFreeSlots ? totalFreeHours : '—'}</span>
-              <span className="stat-label">часов свободно</span>
-            </div>
           </section>
         </aside>
 

@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -18,7 +18,6 @@ vi.mock('../api/client', () => ({
   addOwnCourseLesson: vi.fn(),
   updateCourseLesson: vi.fn(),
   resetCourseLesson: vi.fn(),
-  updateCourseLessonPriority: vi.fn(),
   deleteCourseLesson: vi.fn(),
   reorderCourseLessons: vi.fn(),
   completeCourseLesson: vi.fn(),
@@ -31,11 +30,30 @@ vi.mock('../api/client', () => ({
 const api = await import('../api/client')
 
 const STUDENTS = [
-  { id: 1, firstName: 'Анна', lastName: null, notes: null, boardUrl: null, displayName: 'Анна' },
-  { id: 2, firstName: 'Марк', lastName: null, notes: null, boardUrl: null, displayName: 'Марк' },
+  { id: 1, firstName: 'Анна', lastName: null, notes: null, displayName: 'Анна' },
+  { id: 2, firstName: 'Марк', lastName: null, notes: null, displayName: 'Марк' },
 ]
 
-function curriculum(courseTitle) {
+function lesson(id, extra = {}) {
+  return {
+    id,
+    courseId: 10,
+    templateLessonId: null,
+    position: 0,
+    title: `Урок ${id}`,
+    description: null,
+    titleOverridden: false,
+    descriptionOverridden: false,
+    completed: false,
+    removedFromTemplate: false,
+    lessonId: null,
+    lessonPosition: 0,
+    assignedLesson: null,
+    ...extra,
+  }
+}
+
+function curriculum(courseTitle, lessons = [lesson(100)]) {
   return {
     courses: [
       {
@@ -44,30 +62,9 @@ function curriculum(courseTitle) {
         templateId: null,
         title: courseTitle,
         description: null,
-        titleOverridden: true,
+        titleOverridden: false,
         descriptionOverridden: false,
-        lessons: [
-          {
-            id: 100,
-            courseId: 10,
-            templateLessonId: null,
-            position: 0,
-            title: 'Урок',
-            description: null,
-            durationMinutes: null,
-            titleOverridden: true,
-            descriptionOverridden: false,
-            durationOverridden: false,
-            completed: false,
-            updatedByTemplate: false,
-            removedFromTemplate: false,
-            priority: 'STANDARD',
-            lastViewedAt: null,
-            lessonId: null,
-            lessonPosition: 0,
-            assignedLesson: null,
-          },
-        ],
+        lessons,
         newTemplateLessons: [],
       },
     ],
@@ -84,6 +81,29 @@ function renderPage(path = '/students/1') {
       </Routes>
     </MemoryRouter>,
   )
+}
+
+function lessonRow(title) {
+  return screen.getByText(title).closest('li')
+}
+
+/** jsdom не реализует DataTransfer — хватает простого двойника. */
+function dataTransferMock(draggedId) {
+  return {
+    effectAllowed: '',
+    dropEffect: '',
+    setData: vi.fn(),
+    getData: vi.fn(() => String(draggedId)),
+  }
+}
+
+function dragLesson(fromTitle, toTitle) {
+  const from = lessonRow(fromTitle)
+  const to = lessonRow(toTitle)
+  const dataTransfer = dataTransferMock(fromTitle.replace(/\D/g, ''))
+  fireEvent.dragStart(from, { dataTransfer })
+  fireEvent.dragOver(to, { dataTransfer })
+  fireEvent.drop(to, { dataTransfer })
 }
 
 /** Промис, который разрешается вручную — так управляем порядком ответов. */
@@ -165,5 +185,118 @@ describe('StudentsPage: устойчивость к устаревшим отв�
     await waitFor(() => {
       expect(screen.getByText('Курс Марка')).toBeInTheDocument()
     })
+  })
+})
+
+describe('StudentsPage: архивные уроки курса', () => {
+  it('скрывает уроки «удалён из шаблона» и показывает их по переключателю', async () => {
+    api.fetchStudentCurriculum.mockResolvedValue(
+      curriculum('Курс Анны', [
+        lesson(100),
+        lesson(101, { removedFromTemplate: true, templateLessonId: 7 }),
+      ]),
+    )
+
+    renderPage('/students/1')
+    expect(await screen.findByText('Урок 100')).toBeInTheDocument()
+    expect(screen.queryByText('Урок 101')).not.toBeInTheDocument()
+    expect(screen.getByText('Пройдено 0 из 2')).toBeInTheDocument()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Показать удалённые (1)' }))
+
+    expect(screen.getByText('Урок 101')).toBeInTheDocument()
+    expect(screen.getByText('удалён из шаблона')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Скрыть удалённые' })).toBeInTheDocument()
+  })
+
+  it('не показывает переключатель, если удалённых уроков нет', async () => {
+    api.fetchStudentCurriculum.mockResolvedValue(curriculum('Курс Анны', [lesson(100)]))
+
+    renderPage('/students/1')
+    await screen.findByText('Урок 100')
+
+    expect(screen.queryByRole('button', { name: /Показать удалённые/ })).not.toBeInTheDocument()
+  })
+})
+
+describe('StudentsPage: перестановка уроков drag&drop', () => {
+  it('переставляет уроки полным списком id, сохраняя скрытые на местах', async () => {
+    api.fetchStudentCurriculum.mockResolvedValue(
+      curriculum('Курс Анны', [
+        lesson(100),
+        lesson(101, { removedFromTemplate: true }),
+        lesson(102),
+      ]),
+    )
+    api.reorderCourseLessons.mockResolvedValue(
+      curriculum('Курс Анны', [
+        lesson(102),
+        lesson(101, { removedFromTemplate: true }),
+        lesson(100),
+      ]),
+    )
+
+    renderPage('/students/1')
+    await screen.findByText('Урок 100')
+
+    dragLesson('Урок 102', 'Урок 100')
+
+    await waitFor(() => {
+      expect(api.reorderCourseLessons).toHaveBeenCalledWith(10, [102, 101, 100])
+    })
+  })
+
+  it('не даёт перетащить пройденный урок и переставить уроки через него', async () => {
+    api.fetchStudentCurriculum.mockResolvedValue(
+      curriculum('Курс Анны', [lesson(100), lesson(101, { completed: true }), lesson(102)]),
+    )
+
+    renderPage('/students/1')
+    await screen.findByText('Урок 100')
+
+    const completedRow = lessonRow('Урок 101')
+    expect(completedRow).toHaveAttribute('draggable', 'false')
+    expect(lessonRow('Урок 100')).toHaveAttribute('draggable', 'true')
+    expect(
+      within(completedRow).queryByTitle('Перетащите, чтобы изменить порядок'),
+    ).not.toBeInTheDocument()
+
+    dragLesson('Урок 100', 'Урок 102')
+
+    expect(api.reorderCourseLessons).not.toHaveBeenCalled()
+  })
+})
+
+describe('StudentsPage: пройденный урок', () => {
+  const assigned = {
+    id: 5,
+    startAt: '2026-01-10T10:00:00.000Z',
+    endAt: '2026-01-10T11:00:00.000Z',
+  }
+
+  it('оставляет бейдж занятия, но скрывает «Снять с занятия»', async () => {
+    api.fetchStudentCurriculum.mockResolvedValue(
+      curriculum('Курс Анны', [lesson(100, { completed: true, assignedLesson: assigned })]),
+    )
+
+    renderPage('/students/1')
+    await screen.findByText('Урок 100')
+
+    expect(screen.getByText(/Занятие:/)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Снять с занятия' })).not.toBeInTheDocument()
+  })
+
+  it('не показывает «Изменить» и «Сбросить к шаблону»', async () => {
+    api.fetchStudentCurriculum.mockResolvedValue(
+      curriculum('Курс Анны', [
+        lesson(100, { completed: true, templateLessonId: 7, titleOverridden: true }),
+      ]),
+    )
+
+    renderPage('/students/1')
+    await screen.findByText('Урок 100')
+
+    expect(screen.queryByRole('button', { name: 'Изменить' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Сбросить к шаблону' })).not.toBeInTheDocument()
   })
 })
