@@ -11,7 +11,6 @@ import {
   deleteStudent,
   deleteStudentCourse,
   detachCourseLesson,
-  markCourseLessonViewed,
   fetchStudentCurriculum,
   fetchStudents,
   fetchTemplates,
@@ -20,18 +19,12 @@ import {
   resetCourseLesson,
   resetStudentCourse,
   updateCourseLesson,
-  updateCourseLessonPriority,
   updateStudent,
   updateStudentCourse,
 } from '../api/client'
 import AppHeader from '../components/AppHeader'
-import { formatShortDateTime, TOPIC_PRIORITY_META } from '../utils/dateTime'
-
-const PRIORITY_OPTIONS = [
-  { value: 'HIGH', label: 'Высокий' },
-  { value: 'STANDARD', label: 'Базовый' },
-  { value: 'OPTIONAL', label: 'Факультативный' },
-]
+import { formatShortDateTime } from '../utils/dateTime'
+import { canReorder, moveWithinFullOrder } from '../utils/lessonOrder'
 
 export default function StudentsPage() {
   const { studentId: routeStudentId } = useParams()
@@ -60,14 +53,12 @@ export default function StudentsPage() {
   const [creatingStudent, setCreatingStudent] = useState(false)
   const [newFirstName, setNewFirstName] = useState('')
   const [newLastName, setNewLastName] = useState('')
-  const [newBoardUrl, setNewBoardUrl] = useState('')
   const [newNotes, setNewNotes] = useState('')
 
   // Редактирование ученика
   const [editingStudent, setEditingStudent] = useState(false)
   const [editFirstName, setEditFirstName] = useState('')
   const [editLastName, setEditLastName] = useState('')
-  const [editBoardUrl, setEditBoardUrl] = useState('')
   const [editNotes, setEditNotes] = useState('')
 
   // Создание курса
@@ -81,15 +72,19 @@ export default function StudentsPage() {
 
   // Добавление и правка урока курса
   const [newLessonTitle, setNewLessonTitle] = useState('')
-  const [newLessonPriority, setNewLessonPriority] = useState('STANDARD')
   const [newLessonDescription, setNewLessonDescription] = useState('')
-  const [newLessonDuration, setNewLessonDuration] = useState('')
 
   const [editingLessonId, setEditingLessonId] = useState(null)
   const [editLessonTitle, setEditLessonTitle] = useState('')
   const [editLessonDescription, setEditLessonDescription] = useState('')
-  const [editLessonDuration, setEditLessonDuration] = useState('')
   const [editLessonOriginal, setEditLessonOriginal] = useState(null)
+
+  // Уроки «удалён из шаблона» скрыты по умолчанию: API отдаёт их всегда.
+  const [showRemoved, setShowRemoved] = useState(false)
+
+  // Перетаскивание уроков (нативный HTML5 drag&drop)
+  const [draggingLessonId, setDraggingLessonId] = useState(null)
+  const [dragOverLessonId, setDragOverLessonId] = useState(null)
 
   // Выбранное занятие для привязки у каждого урока (lessonId -> classId)
   const [classSelections, setClassSelections] = useState({})
@@ -187,12 +182,22 @@ export default function StudentsPage() {
     setCreatingCourse(false)
     setRenamingCourse(false)
     setEditingLessonId(null)
+    setShowRemoved(false)
     loadCurriculum(selectedStudentId)
   }, [selectedStudentId, loadCurriculum])
 
   const selectedStudent = students.find((s) => s.id === selectedStudentId) || null
   const currentCurriculum = curriculumStudentId === selectedStudentId ? curriculum : null
   const activeCourse = currentCurriculum?.courses.find((c) => c.id === activeCourseId) || null
+  const courseLessons = activeCourse ? activeCourse.lessons : []
+  const visibleCourseLessons = courseLessons.filter((lesson) => showRemoved || !lesson.removedFromTemplate)
+  const removedCount = courseLessons.filter((lesson) => lesson.removedFromTemplate).length
+  // Скрытые уроки остаются на своих позициях, а пройденные — фиксированные
+  // разделители: в reorder уходит полный список id всех уроков курса.
+  const hiddenLessonIds = courseLessons
+    .filter((lesson) => lesson.removedFromTemplate && !showRemoved)
+    .map((lesson) => lesson.id)
+  const completedLessonIds = courseLessons.filter((lesson) => lesson.completed).map((lesson) => lesson.id)
 
   const replaceCourseInState = (updatedCourse) => {
     setCurriculum((prev) => ({
@@ -227,13 +232,11 @@ export default function StudentsPage() {
       const created = await createStudent({
         firstName: newFirstName.trim(),
         lastName: newLastName.trim() || null,
-        boardUrl: newBoardUrl.trim() || null,
         notes: newNotes.trim() || null,
       })
       setStudents((prev) => [...prev, created])
       setNewFirstName('')
       setNewLastName('')
-      setNewBoardUrl('')
       setNewNotes('')
       setCreatingStudent(false)
       handleSelectStudent(created.id)
@@ -244,7 +247,6 @@ export default function StudentsPage() {
     if (!selectedStudent) return
     setEditFirstName(selectedStudent.firstName)
     setEditLastName(selectedStudent.lastName || '')
-    setEditBoardUrl(selectedStudent.boardUrl || '')
     setEditNotes(selectedStudent.notes || '')
     setEditingStudent(true)
   }
@@ -256,7 +258,6 @@ export default function StudentsPage() {
       const updated = await updateStudent(selectedStudent.id, {
         firstName: editFirstName.trim(),
         lastName: editLastName.trim() || null,
-        boardUrl: editBoardUrl.trim() || null,
         notes: editNotes.trim() || null,
       })
       setStudents((prev) => prev.map((s) => (s.id === updated.id ? updated : s)))
@@ -344,19 +345,14 @@ export default function StudentsPage() {
   const handleAddLesson = async (event) => {
     event.preventDefault()
     if (!activeCourse || !newLessonTitle.trim()) return
-    const duration = newLessonDuration ? Number(newLessonDuration) : null
     await run(async () => {
       const updated = await addOwnCourseLesson(activeCourse.id, {
         title: newLessonTitle.trim(),
         description: newLessonDescription.trim() || null,
-        durationMinutes: duration && duration > 0 ? duration : null,
-        priority: newLessonPriority,
       })
       replaceCourseInState(updated)
       setNewLessonTitle('')
       setNewLessonDescription('')
-      setNewLessonDuration('')
-      setNewLessonPriority('STANDARD')
     })
   }
 
@@ -364,13 +360,11 @@ export default function StudentsPage() {
     setEditingLessonId(lesson.id)
     setEditLessonTitle(lesson.title)
     setEditLessonDescription(lesson.description || '')
-    setEditLessonDuration(lesson.durationMinutes ? String(lesson.durationMinutes) : '')
     // Запоминаем исходные значения: в запрос уходят только изменённые поля,
     // иначе любая правка замораживала бы весь контент урока.
     setEditLessonOriginal({
       title: lesson.title,
       description: lesson.description || '',
-      duration: lesson.durationMinutes ? String(lesson.durationMinutes) : '',
     })
   }
 
@@ -389,10 +383,6 @@ export default function StudentsPage() {
       // Пустая строка — осознанное «переопределено пустым», а не «наследовать».
       payload.description = description
     }
-    if (editLessonDuration !== (original.duration ?? '')) {
-      const duration = editLessonDuration ? Number(editLessonDuration) : null
-      payload.durationMinutes = duration && duration > 0 ? duration : null
-    }
 
     if (Object.keys(payload).length === 0) {
       setEditingLessonId(null)
@@ -405,26 +395,10 @@ export default function StudentsPage() {
     })
   }
 
-  const handleMarkViewed = async (lessonId) => {
-    if (!activeCourse) return
-    await run(async () => {
-      const updated = await markCourseLessonViewed(activeCourse.id, lessonId)
-      replaceCourseInState(updated)
-    })
-  }
-
   const handleResetLesson = async (lessonId) => {
     if (!activeCourse) return
     await run(async () => {
       const updated = await resetCourseLesson(activeCourse.id, lessonId)
-      replaceCourseInState(updated)
-    })
-  }
-
-  const handlePriority = async (lessonId, priority) => {
-    if (!activeCourse) return
-    await run(async () => {
-      const updated = await updateCourseLessonPriority(activeCourse.id, lessonId, priority)
       replaceCourseInState(updated)
     })
   }
@@ -469,15 +443,47 @@ export default function StudentsPage() {
     })
   }
 
-  const moveLesson = async (index, delta) => {
-    if (!activeCourse) return
-    const target = index + delta
-    const list = [...activeCourse.lessons]
-    if (target < 0 || target >= list.length) return
-    const [moved] = list.splice(index, 1)
-    list.splice(target, 0, moved)
+  const handleDragStart = (event, lessonId) => {
+    event.dataTransfer.effectAllowed = 'move'
+    event.dataTransfer.setData('text/plain', String(lessonId))
+    setDraggingLessonId(lessonId)
+  }
+
+  const handleDragOver = (event, targetId) => {
+    if (draggingLessonId == null || draggingLessonId === targetId) {
+      return
+    }
+    // Подсвечиваем и разрешаем drop только там, где перестановка допустима.
+    if (
+      !canReorder(activeCourse?.lessons ?? [], draggingLessonId, targetId, {
+        blockedIds: completedLessonIds,
+        hiddenIds: hiddenLessonIds,
+      })
+    ) {
+      return
+    }
+    event.preventDefault()
+    event.dataTransfer.dropEffect = 'move'
+    setDragOverLessonId(targetId)
+  }
+
+  const handleDragEnd = () => {
+    setDraggingLessonId(null)
+    setDragOverLessonId(null)
+  }
+
+  const handleDropLesson = async (event, targetId) => {
+    event.preventDefault()
+    const draggedId = draggingLessonId ?? Number(event.dataTransfer.getData('text/plain'))
+    handleDragEnd()
+    if (!activeCourse || draggedId == null || Number.isNaN(draggedId)) return
+    const nextOrder = moveWithinFullOrder(activeCourse.lessons, draggedId, targetId, {
+      blockedIds: completedLessonIds,
+      hiddenIds: hiddenLessonIds,
+    })
+    if (!nextOrder) return
     await run(async () => {
-      const updated = await reorderCourseLessons(activeCourse.id, list.map((l) => l.id))
+      const updated = await reorderCourseLessons(activeCourse.id, nextOrder.map((lesson) => lesson.id))
       replaceCourseInState(updated)
     })
   }
@@ -547,16 +553,6 @@ export default function StudentsPage() {
                   />
                 </label>
                 <label className="field">
-                  <span>Ссылка на внешнюю доску</span>
-                  <input
-                    type="url"
-                    placeholder="https://miro.com/..."
-                    value={newBoardUrl}
-                    onChange={(e) => setNewBoardUrl(e.target.value)}
-                    disabled={saving}
-                  />
-                </label>
-                <label className="field">
                   <span>Заметки</span>
                   <textarea
                     rows={2}
@@ -586,7 +582,6 @@ export default function StudentsPage() {
                       onClick={() => handleSelectStudent(student.id)}
                     >
                       <span className="entity-title">{student.displayName}</span>
-                      {student.boardUrl && <span className="entity-meta">Доска</span>}
                     </button>
                   </li>
                 ))}
@@ -612,16 +607,6 @@ export default function StudentsPage() {
                       <p className="card-hint">
                         {selectedStudent.notes || 'Заметок об ученике пока нет.'}
                       </p>
-                      {selectedStudent.boardUrl && (
-                        <a
-                          href={selectedStudent.boardUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="ghost-button link-button"
-                        >
-                          Открыть внешнюю доску ↗
-                        </a>
-                      )}
                     </div>
                     <div className="action-group">
                       <button type="button" className="ghost-button" onClick={startEditStudent}>
@@ -658,15 +643,6 @@ export default function StudentsPage() {
                         />
                       </label>
                     </div>
-                    <label className="field">
-                      <span>Ссылка на внешнюю доску</span>
-                      <input
-                        type="url"
-                        placeholder="https://miro.com/..."
-                        value={editBoardUrl}
-                        onChange={(e) => setEditBoardUrl(e.target.value)}
-                      />
-                    </label>
                     <label className="field">
                       <span>Заметки</span>
                       <textarea
@@ -760,6 +736,7 @@ export default function StudentsPage() {
                             setActiveCourseId(course.id)
                             setRenamingCourse(false)
                             setEditingLessonId(null)
+                            setShowRemoved(false)
                           }}
                         >
                           {course.title} ({course.lessons.filter((l) => l.completed).length}/
@@ -778,20 +755,6 @@ export default function StudentsPage() {
                                 <span className="plan-progress">
                                   Пройдено {completedCount} из {activeCourse.lessons.length}
                                 </span>
-                                {!activeCourse.templateId && (
-                                  <span className="meta-chip meta-chip-muted">свой курс</span>
-                                )}
-                                {activeCourse.titleOverridden && (
-                                  <span className="meta-chip">своё название</span>
-                                )}
-                                {activeCourse.descriptionOverridden && (
-                                  <span className="meta-chip">своё описание</span>
-                                )}
-                                {activeCourse.templateId &&
-                                  !activeCourse.titleOverridden &&
-                                  !activeCourse.descriptionOverridden && (
-                                    <span className="meta-chip meta-chip-muted">из шаблона</span>
-                                  )}
                               </div>
                               <div className="action-group">
                                 <button
@@ -883,44 +846,65 @@ export default function StudentsPage() {
                           </div>
                         )}
 
-                        {activeCourse.lessons.length === 0 ? (
+                        {removedCount > 0 && (
+                          <div className="assign-controls">
+                            <button
+                              type="button"
+                              className="text-button"
+                              onClick={() => setShowRemoved((prev) => !prev)}
+                            >
+                              {showRemoved
+                                ? 'Скрыть удалённые'
+                                : `Показать удалённые (${removedCount})`}
+                            </button>
+                          </div>
+                        )}
+
+                        {courseLessons.length === 0 ? (
                           <p className="empty-note">В этом курсе пока нет уроков.</p>
+                        ) : visibleCourseLessons.length === 0 ? (
+                          <p className="empty-note">
+                            Все уроки курса удалены из шаблона — включите показ удалённых.
+                          </p>
                         ) : (
                           <ul className="curriculum-list">
-                            {activeCourse.lessons.map((lesson, index) => {
-                              const priorityMeta =
-                                TOPIC_PRIORITY_META[lesson.priority] || TOPIC_PRIORITY_META.STANDARD
-                              const hasNext = index + 1 < activeCourse.lessons.length
+                            {visibleCourseLessons.map((lesson, index) => {
+                              const hasNext = index + 1 < visibleCourseLessons.length
                               const selectedClass =
                                 classSelections[lesson.id] ||
                                 currentCurriculum.upcomingLessons[0]?.id ||
                                 ''
+                              const rowClass = [
+                                'curriculum-row',
+                                'curriculum-row-col',
+                                lesson.removedFromTemplate ? 'curriculum-row-archived' : '',
+                                draggingLessonId === lesson.id ? 'curriculum-row-dragging' : '',
+                                dragOverLessonId === lesson.id ? 'curriculum-row-drop-target' : '',
+                              ]
+                                .filter(Boolean)
+                                .join(' ')
 
                               return (
-                                <li key={lesson.id} className="curriculum-row curriculum-row-col">
+                                <li
+                                  key={lesson.id}
+                                  className={rowClass}
+                                  draggable={!lesson.completed && !saving && editingLessonId !== lesson.id}
+                                  onDragStart={(event) => handleDragStart(event, lesson.id)}
+                                  onDragOver={(event) => handleDragOver(event, lesson.id)}
+                                  onDrop={(event) => handleDropLesson(event, lesson.id)}
+                                  onDragEnd={handleDragEnd}
+                                >
                                   {editingLessonId === lesson.id ? (
                                     <form className="stack-sm full-width" onSubmit={handleSaveLesson}>
-                                      <div className="field-row">
-                                        <label className="field">
-                                          <span>Название урока</span>
-                                          <input
-                                            type="text"
-                                            value={editLessonTitle}
-                                            onChange={(e) => setEditLessonTitle(e.target.value)}
-                                            required
-                                          />
-                                        </label>
-                                        <label className="field">
-                                          <span>Длительность, мин</span>
-                                          <input
-                                            type="number"
-                                            min="5"
-                                            step="5"
-                                            value={editLessonDuration}
-                                            onChange={(e) => setEditLessonDuration(e.target.value)}
-                                          />
-                                        </label>
-                                      </div>
+                                      <label className="field">
+                                        <span>Название урока</span>
+                                        <input
+                                          type="text"
+                                          value={editLessonTitle}
+                                          onChange={(e) => setEditLessonTitle(e.target.value)}
+                                          required
+                                        />
+                                      </label>
                                       <label className="field">
                                         <span>Описание</span>
                                         <textarea
@@ -946,25 +930,15 @@ export default function StudentsPage() {
                                     <>
                                       <div className="curriculum-main">
                                         <div className="order-controls">
-                                          <button
-                                            type="button"
-                                            className="mini-btn"
-                                            disabled={index === 0 || saving}
-                                            onClick={() => moveLesson(index, -1)}
-                                            title="Выше"
-                                          >
-                                            ↑
-                                          </button>
+                                          {!lesson.completed && (
+                                            <span
+                                              className="drag-handle"
+                                              title="Перетащите, чтобы изменить порядок"
+                                            >
+                                              ⠿
+                                            </span>
+                                          )}
                                           <span className="topic-pos">#{index + 1}</span>
-                                          <button
-                                            type="button"
-                                            className="mini-btn"
-                                            disabled={index === activeCourse.lessons.length - 1 || saving}
-                                            onClick={() => moveLesson(index, 1)}
-                                            title="Ниже"
-                                          >
-                                            ↓
-                                          </button>
                                         </div>
 
                                         <input
@@ -981,42 +955,10 @@ export default function StudentsPage() {
                                             <strong className={lesson.completed ? 'topic-done' : ''}>
                                               {lesson.title}
                                             </strong>
-                                            <span className={`priority-pill ${priorityMeta.badgeClass}`}>
-                                              {priorityMeta.label}
-                                            </span>
-                                            {lesson.durationMinutes && (
-                                              <span className="meta-chip">{lesson.durationMinutes} мин</span>
-                                            )}
-                                            {lesson.titleOverridden && (
-                                              <span className="meta-chip">своё название</span>
-                                            )}
-                                            {lesson.descriptionOverridden && (
-                                              <span className="meta-chip">своё описание</span>
-                                            )}
-                                            {lesson.durationOverridden && (
-                                              <span className="meta-chip">своя длительность</span>
-                                            )}
-                                            {lesson.updatedByTemplate && (
-                                              <span className="meta-chip">обновлено преподавателем</span>
-                                            )}
-                                            {lesson.updatedByTemplate && (
-                                              <button
-                                                type="button"
-                                                className="text-button"
-                                                onClick={() => handleMarkViewed(lesson.id)}
-                                                disabled={saving}
-                                                title="Отметить, что ученик видел текущую версию урока"
-                                              >
-                                                отметить просмотр
-                                              </button>
-                                            )}
                                             {lesson.removedFromTemplate && (
                                               <span className="meta-chip meta-chip-muted">
                                                 удалён из шаблона
                                               </span>
-                                            )}
-                                            {lesson.completed && (
-                                              <span className="meta-chip">заморожен</span>
                                             )}
                                           </div>
                                           {lesson.description && (
@@ -1035,22 +977,9 @@ export default function StudentsPage() {
                                               >
                                                 Изменить
                                               </button>
-                                              <select
-                                                value={lesson.priority}
-                                                onChange={(e) => handlePriority(lesson.id, e.target.value)}
-                                                disabled={saving}
-                                                aria-label="Приоритет урока"
-                                              >
-                                                {PRIORITY_OPTIONS.map((opt) => (
-                                                  <option key={opt.value} value={opt.value}>
-                                                    {opt.label}
-                                                  </option>
-                                                ))}
-                                              </select>
                                               {lesson.templateLessonId &&
                                                 (lesson.titleOverridden ||
-                                                  lesson.descriptionOverridden ||
-                                                  lesson.durationOverridden) && (
+                                                  lesson.descriptionOverridden) && (
                                                 <button
                                                   type="button"
                                                   className="ghost-button"
@@ -1096,14 +1025,16 @@ export default function StudentsPage() {
                                               )}
                                               {lesson.lessonPosition === 1 ? ' · слот 2 (спаренное)' : ''}
                                             </span>
-                                            <button
-                                              type="button"
-                                              className="text-button"
-                                              onClick={() => handleAssignClass(lesson.id, null)}
-                                              disabled={saving}
-                                            >
-                                              Снять с занятия
-                                            </button>
+                                            {!lesson.completed && (
+                                              <button
+                                                type="button"
+                                                className="text-button"
+                                                onClick={() => handleAssignClass(lesson.id, null)}
+                                                disabled={saving}
+                                              >
+                                                Снять с занятия
+                                              </button>
+                                            )}
                                           </div>
                                         ) : currentCurriculum.upcomingLessons.length === 0 ? (
                                           <span className="empty-note">
@@ -1159,44 +1090,17 @@ export default function StudentsPage() {
 
                         <form className="add-box" onSubmit={handleAddLesson}>
                           <h3>Добавить свой урок в курс</h3>
-                          <div className="field-row">
-                            <label className="field">
-                              <span>Название урока</span>
-                              <input
-                                type="text"
-                                placeholder="Например, Индивидуальный разбор ошибок"
-                                value={newLessonTitle}
-                                onChange={(e) => setNewLessonTitle(e.target.value)}
-                                disabled={saving}
-                                required
-                              />
-                            </label>
-                            <label className="field">
-                              <span>Приоритет</span>
-                              <select
-                                value={newLessonPriority}
-                                onChange={(e) => setNewLessonPriority(e.target.value)}
-                                disabled={saving}
-                              >
-                                {PRIORITY_OPTIONS.map((opt) => (
-                                  <option key={opt.value} value={opt.value}>
-                                    {opt.label}
-                                  </option>
-                                ))}
-                              </select>
-                            </label>
-                            <label className="field">
-                              <span>Длительность, мин</span>
-                              <input
-                                type="number"
-                                min="5"
-                                step="5"
-                                value={newLessonDuration}
-                                onChange={(e) => setNewLessonDuration(e.target.value)}
-                                disabled={saving}
-                              />
-                            </label>
-                          </div>
+                          <label className="field">
+                            <span>Название урока</span>
+                            <input
+                              type="text"
+                              placeholder="Например, Индивидуальный разбор ошибок"
+                              value={newLessonTitle}
+                              onChange={(e) => setNewLessonTitle(e.target.value)}
+                              disabled={saving}
+                              required
+                            />
+                          </label>
                           <label className="field">
                             <span>Описание (необязательно)</span>
                             <textarea

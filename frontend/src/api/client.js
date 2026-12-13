@@ -221,13 +221,6 @@ export function resetCourseLesson(courseId, lessonId) {
   })
 }
 
-export function updateCourseLessonPriority(courseId, lessonId, priority) {
-  return request(`/courses/${courseId}/lessons/${lessonId}/priority`, {
-    method: 'PATCH',
-    body: JSON.stringify({ priority }),
-  })
-}
-
 export function deleteCourseLesson(courseId, lessonId, { confirmCompleted = false } = {}) {
   const query = confirmCompleted ? '?confirmCompleted=true' : ''
   return request(`/courses/${courseId}/lessons/${lessonId}${query}`, {
@@ -244,12 +237,6 @@ export function reorderCourseLessons(courseId, lessonIds) {
 
 export function completeCourseLesson(courseId, lessonId) {
   return request(`/courses/${courseId}/lessons/${lessonId}/complete`, {
-    method: 'POST',
-  })
-}
-
-export function markCourseLessonViewed(courseId, lessonId) {
-  return request(`/courses/${courseId}/lessons/${lessonId}/view`, {
     method: 'POST',
   })
 }

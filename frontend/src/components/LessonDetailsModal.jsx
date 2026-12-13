@@ -15,7 +15,6 @@ import {
   formatTimeRange,
   getLocalDayRangeIso,
   LESSON_STATUS_META,
-  TOPIC_PRIORITY_META,
   toLocalDateInput,
   toLocalTimeInput,
 } from '../utils/dateTime'
@@ -240,18 +239,6 @@ export default function LessonDetailsModal({
           )}
 
           <div className="lesson-links-row">
-            {lesson.studentBoardUrl ? (
-              <a
-                href={lesson.studentBoardUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="ghost-button link-button"
-              >
-                Открыть доску ученика ↗
-              </a>
-            ) : (
-              <span className="empty-note">Внешняя доска не привязана</span>
-            )}
             <Link to={`/students/${lesson.studentId}`} className="inline-link" onClick={onClose}>
               Профиль и курс ученика →
             </Link>
@@ -335,7 +322,6 @@ export default function LessonDetailsModal({
                       <div className="picker-list">
                         {activePlan.lessons.map((item) => {
                           const checked = selectedItemIds.includes(item.id)
-                          const priorityMeta = TOPIC_PRIORITY_META[item.priority] || TOPIC_PRIORITY_META.STANDARD
                           const assignedElsewhere = item.lessonId && item.lessonId !== lesson.id
                           return (
                             <label key={item.id} className={checked ? 'picker-item picker-active' : 'picker-item'}>
@@ -347,12 +333,7 @@ export default function LessonDetailsModal({
                               />
                               <span className="picker-body">
                                 <span className={item.completed ? 'topic-done' : ''}>{item.title}</span>
-                                <span className="picker-meta">
-                                  <span className={`priority-pill ${priorityMeta.badgeClass}`}>
-                                    {priorityMeta.label}
-                                  </span>
-                                  {assignedElsewhere && <span className="empty-note">занята в другом уроке</span>}
-                                </span>
+                                {assignedElsewhere && <span className="empty-note">занята в другом уроке</span>}
                               </span>
                             </label>
                           )

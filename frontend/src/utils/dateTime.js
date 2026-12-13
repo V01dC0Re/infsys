@@ -5,12 +5,6 @@ export const LESSON_STATUS_META = {
   CANCELLED: { label: 'Отменён', badgeClass: 'badge-cancelled', eventClass: 'lesson-cancelled' },
 }
 
-export const TOPIC_PRIORITY_META = {
-  HIGH: { label: 'Высокий', badgeClass: 'priority-high' },
-  STANDARD: { label: 'Базовый', badgeClass: 'priority-standard' },
-  OPTIONAL: { label: 'Факультативный', badgeClass: 'priority-optional' },
-}
-
 function pad2(value) {
   return String(value).padStart(2, '0')
 }
