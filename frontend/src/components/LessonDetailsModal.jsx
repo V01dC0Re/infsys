@@ -323,16 +323,21 @@ export default function LessonDetailsModal({
                         {activePlan.lessons.map((item) => {
                           const checked = selectedItemIds.includes(item.id)
                           const assignedElsewhere = item.lessonId && item.lessonId !== lesson.id
+                          // Пройденный урок, уже назначенный на это занятие,
+                          // снять нельзя: его история прохождения зафиксирована.
+                          const locked = item.completed && item.lessonId === lesson.id
                           return (
                             <label key={item.id} className={checked ? 'picker-item picker-active' : 'picker-item'}>
                               <input
                                 type="checkbox"
                                 checked={checked}
                                 onChange={() => toggleTopicSelection(item.id)}
-                                disabled={submitting}
+                                disabled={submitting || locked}
+                                title={locked ? 'Пройденный урок нельзя снять с занятия' : undefined}
                               />
                               <span className="picker-body">
                                 <span className={item.completed ? 'topic-done' : ''}>{item.title}</span>
+                                {locked && <span className="empty-note">пройден — снять нельзя</span>}
                                 {assignedElsewhere && <span className="empty-note">занята в другом уроке</span>}
                               </span>
                             </label>
@@ -350,7 +355,10 @@ export default function LessonDetailsModal({
                       >
                         Отмена
                       </button>
-                      {selectedItemIds.length > 0 && (
+                      {selectedItemIds.length > 0 &&
+                        !activePlan?.lessons.some(
+                          (item) => item.completed && item.lessonId === lesson.id && selectedItemIds.includes(item.id),
+                        ) && (
                         <button
                           type="button"
                           className="ghost-button"

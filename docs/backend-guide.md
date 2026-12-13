@@ -191,7 +191,8 @@ native-колонки (`override_*`, `snapshot_*`), `NULL` означает «н
 
 **Пройденный урок зафиксирован** (§6.4): `StudentCourseService` бросает `ConflictException`
 с кодом `LESSON_LOCKED` (409), если у урока `state = 'DONE'` пытаются изменить позицию
-(`PUT /courses/{id}/lessons/order`), снять его с занятия (`/assign` с `lessonId = null`)
+(`PUT /courses/{id}/lessons/order`), снять его с занятия (`/assign` с `lessonId = null`
+или полная замена состава занятия `PUT /lessons/{id}/topics` без этого урока)
 или отвязать от шаблона (`/detach`). Перестановка разрешена, пока ни один пройденный
 урок не меняет свою позицию: планируемые уроки переставляются как раньше.
 

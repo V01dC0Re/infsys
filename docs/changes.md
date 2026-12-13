@@ -49,7 +49,8 @@
 с кодом `LESSON_LOCKED` (409):
 
 * перестановку, при которой меняется позиция пройденного урока (`PUT /courses/{id}/lessons/order`);
-* снятие с занятия (`POST /courses/{id}/lessons/{id}/assign` с `lessonId = null`);
+* снятие с занятия (`POST /courses/{id}/lessons/{id}/assign` с `lessonId = null`
+  и полная замена состава занятия `PUT /lessons/{id}/topics` без этого урока);
 * отвязку от шаблона (`POST /courses/{id}/lessons/{id}/detach`).
 
 Перестановка планируемых уроков, назначение пройденного урока на занятие, правка

@@ -355,6 +355,12 @@ class CurriculumIntegrationTest {
         assertThat(withoutPlanned.lessons()).filteredOn(l -> l.id() == idA)
                 .singleElement().satisfies(l -> assertThat(l.lessonId()).isNull());
 
+        // Полная замена состава урока (пикер тем в календаре) не снимает пройденный урок.
+        assertThatThrownBy(() -> courseService.assignClassTopics(tutorId, classLesson.id(), List.of()))
+                .isInstanceOf(ConflictException.class)
+                .extracting(e -> ((ConflictException) e).getCode())
+                .isEqualTo("LESSON_LOCKED");
+
         // Отвязка пройденного урока запрещена.
         assertThatThrownBy(() -> courseService.detachLesson(tutorId, course.id(), idB))
                 .isInstanceOf(ConflictException.class)

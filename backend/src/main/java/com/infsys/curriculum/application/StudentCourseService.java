@@ -566,6 +566,14 @@ public class StudentCourseService {
 
         var displacedClasses = new HashSet<Long>();
         var currentOnClass = courseLessons.findByLessonIdOrderByLessonPosition(classId);
+        // Полная замена состава — тоже способ снять урок с занятия, поэтому
+        // пройденный урок обязан остаться в списке.
+        var requestedSet = new HashSet<>(requestedIds);
+        for (var existing : currentOnClass) {
+            if (existing.isDone() && !requestedSet.contains(existing.getId())) {
+                throw new ConflictException("LESSON_LOCKED", "Пройденный урок нельзя снять с занятия");
+            }
+        }
         for (var existing : currentOnClass) {
             existing.unassignFromLesson();
         }
