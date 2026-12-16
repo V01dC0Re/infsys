@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { Fragment, useCallback, useEffect, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import {
   addOwnCourseLesson,
@@ -25,7 +25,9 @@ import {
 import AppHeader from '../components/AppHeader'
 import Icon from '../components/Icon'
 import { formatShortDateTime } from '../utils/dateTime'
-import { canMoveToGap, gapFromPointer, moveToGap } from '../utils/lessonOrder'
+import { useLessonReorder } from '../hooks/useLessonReorder'
+
+const EMPTY_LESSONS = []
 
 export default function StudentsPage() {
   const { studentId: routeStudentId } = useParams()
@@ -82,11 +84,6 @@ export default function StudentsPage() {
 
   // Уроки «удалён из шаблона» скрыты по умолчанию: API отдаёт их всегда.
   const [showRemoved, setShowRemoved] = useState(false)
-
-  // Перетаскивание уроков (нативный HTML5 drag&drop): подсвечивается не строка,
-  // а разрыв между уроками, куда урок и встанет.
-  const [draggingLessonId, setDraggingLessonId] = useState(null)
-  const [dropGap, setDropGap] = useState(null)
 
   // Выбранное занятие для привязки у каждого урока (lessonId -> classId)
   const [classSelections, setClassSelections] = useState({})
@@ -191,22 +188,47 @@ export default function StudentsPage() {
   const selectedStudent = students.find((s) => s.id === selectedStudentId) || null
   const currentCurriculum = curriculumStudentId === selectedStudentId ? curriculum : null
   const activeCourse = currentCurriculum?.courses.find((c) => c.id === activeCourseId) || null
-  const courseLessons = activeCourse ? activeCourse.lessons : []
-  const visibleCourseLessons = courseLessons.filter((lesson) => showRemoved || !lesson.removedFromTemplate)
+  const courseLessons = activeCourse ? activeCourse.lessons : EMPTY_LESSONS
   const removedCount = courseLessons.filter((lesson) => lesson.removedFromTemplate).length
   // Скрытые уроки остаются на своих позициях, а пройденные — фиксированные
   // разделители: в reorder уходит полный список id всех уроков курса.
   const hiddenLessonIds = courseLessons
     .filter((lesson) => lesson.removedFromTemplate && !showRemoved)
     .map((lesson) => lesson.id)
-  const completedLessonIds = courseLessons.filter((lesson) => lesson.completed).map((lesson) => lesson.id)
+  const completedLessonIds = courseLessons
+    .filter((lesson) => lesson.completed)
+    .map((lesson) => lesson.id)
 
-  const replaceCourseInState = (updatedCourse) => {
+  const replaceCourseInState = useCallback((updatedCourse) => {
     setCurriculum((prev) => ({
       ...prev,
       courses: prev.courses.map((c) => (c.id === updatedCourse.id ? updatedCourse : c)),
     }))
-  }
+  }, [])
+
+  // Режим изменения порядка: локальный черновик, сохранение только по кнопке.
+  const order = useLessonReorder({
+    lessons: courseLessons,
+    hiddenIds: hiddenLessonIds,
+    blockedIds: completedLessonIds,
+    scopeKey: activeCourse ? activeCourse.id : null,
+    onSave: async (lessonIds) => {
+      if (!activeCourse) return false
+      setSaving(true)
+      setError('')
+      try {
+        const updated = await reorderCourseLessons(activeCourse.id, lessonIds)
+        replaceCourseInState(updated)
+        return true
+      } catch (err) {
+        setError(err.message)
+        return false
+      } finally {
+        setSaving(false)
+      }
+    },
+  })
+  const visibleCourseLessons = order.visibleLessons
 
   const run = async (task) => {
     setSaving(true)
@@ -441,63 +463,6 @@ export default function StudentsPage() {
     if (!activeCourse) return
     await run(async () => {
       const updated = await addTemplateLessonsToCourse(activeCourse.id, templateLessonIds, beforeLessonId)
-      replaceCourseInState(updated)
-    })
-  }
-
-  const handleDragStart = (event, lessonId) => {
-    event.dataTransfer.effectAllowed = 'move'
-    event.dataTransfer.setData('text/plain', String(lessonId))
-    setDraggingLessonId(lessonId)
-  }
-
-  /**
-   * Линия показывает разрыв под курсором: верхняя половина строки — перед ней,
-   * нижняя — после. Поэтому верхняя половина первой строки — начало списка,
-   * а нижняя половина последней — его конец.
-   */
-  const gapForRow = (event, index) =>
-    gapFromPointer(index, event.currentTarget.getBoundingClientRect(), event.clientY)
-
-  const handleDragOver = (event, index) => {
-    if (draggingLessonId == null || !activeCourse) {
-      return
-    }
-    const gap = gapForRow(event, index)
-    // Линию показываем и drop разрешаем только в допустимом разрыве:
-    // пройденный урок — фиксированный разделитель, через него тащить нельзя.
-    if (
-      !canMoveToGap(activeCourse.lessons, draggingLessonId, gap, {
-        blockedIds: completedLessonIds,
-        hiddenIds: hiddenLessonIds,
-      })
-    ) {
-      setDropGap(null)
-      return
-    }
-    event.preventDefault()
-    event.dataTransfer.dropEffect = 'move'
-    setDropGap(gap)
-  }
-
-  const handleDragEnd = () => {
-    setDraggingLessonId(null)
-    setDropGap(null)
-  }
-
-  const handleDropLesson = async (event, index) => {
-    event.preventDefault()
-    const draggedId = draggingLessonId ?? Number(event.dataTransfer.getData('text/plain'))
-    const gap = dropGap ?? gapForRow(event, index)
-    handleDragEnd()
-    if (!activeCourse || draggedId == null || Number.isNaN(draggedId)) return
-    const nextOrder = moveToGap(activeCourse.lessons, draggedId, gap, {
-      blockedIds: completedLessonIds,
-      hiddenIds: hiddenLessonIds,
-    })
-    if (!nextOrder) return
-    await run(async () => {
-      const updated = await reorderCourseLessons(activeCourse.id, nextOrder.map((lesson) => lesson.id))
       replaceCourseInState(updated)
     })
   }
@@ -798,7 +763,7 @@ export default function StudentsPage() {
                                     type="button"
                                     className="icon-button"
                                     onClick={handleResetCourse}
-                                    disabled={saving}
+                                    disabled={saving || order.editing}
                                     aria-label="Сбросить курс к шаблону"
                                     title="Вернуть название и описание из шаблона"
                                   >
@@ -809,7 +774,7 @@ export default function StudentsPage() {
                                   type="button"
                                   className="icon-button icon-button-danger"
                                   onClick={handleDeleteCourse}
-                                  disabled={saving}
+                                  disabled={saving || order.editing}
                                   aria-label="Удалить курс"
                                   title="Удалить курс"
                                 >
@@ -825,7 +790,7 @@ export default function StudentsPage() {
                                 onChange={(e) => setEditCourseTitle(e.target.value)}
                                 required
                               />
-                              <button type="submit" className="primary-button" disabled={saving}>
+                              <button type="submit" className="primary-button" disabled={saving || order.editing}>
                                 Сохранить
                               </button>
                               <button
@@ -847,7 +812,7 @@ export default function StudentsPage() {
                             <select
                               value={insertBeforeId}
                               onChange={(e) => setInsertBeforeId(e.target.value)}
-                              disabled={saving}
+                              disabled={saving || order.editing}
                               aria-label="Куда добавить новые уроки"
                             >
                               <option value="">в конец курса</option>
@@ -866,24 +831,69 @@ export default function StudentsPage() {
                                   insertBeforeId ? Number(insertBeforeId) : null,
                                 )
                               }
-                              disabled={saving}
+                              disabled={saving || order.editing}
                             >
                               {insertBeforeId ? 'Добавить перед уроком' : 'Добавить в конец'}
                             </button>
                           </div>
                         )}
 
-                        {removedCount > 0 && (
-                          <div className="assign-controls">
+                        <div className="assign-controls">
+                          {removedCount > 0 && (
                             <button
                               type="button"
                               className="text-button"
                               onClick={() => setShowRemoved((prev) => !prev)}
+                              disabled={order.editing}
                             >
                               {showRemoved
                                 ? 'Скрыть удалённые'
                                 : `Показать удалённые (${removedCount})`}
                             </button>
+                          )}
+                          {!order.editing && courseLessons.length > 1 && (
+                            <button
+                              type="button"
+                              className="ghost-button"
+                              onClick={order.startEditing}
+                              disabled={saving || order.editing}
+                            >
+                              Изменить порядок
+                            </button>
+                          )}
+                        </div>
+
+                        {order.editing && (
+                          <div className="order-mode-bar">
+                            <span className="order-mode-hint">
+                              Перетаскивайте уроки за ручку ⠿ — порядок применится после сохранения.
+                            </span>
+                            <div className="action-group">
+                              <button
+                                type="button"
+                                className="primary-button"
+                                onClick={order.saveOrder}
+                                disabled={saving || order.savingOrder || !order.changed}
+                              >
+                                Сохранить
+                              </button>
+                              <button
+                                type="button"
+                                className="ghost-button"
+                                onClick={order.resetDraft}
+                                disabled={saving || order.savingOrder || !order.changed}
+                              >
+                                Сбросить
+                              </button>
+                              <button
+                                type="button"
+                                className="ghost-button"
+                                onClick={order.cancelEditing}
+                                disabled={saving || order.savingOrder}
+                              >
+                                Отмена
+                              </button>
+                            </div>
                           </div>
                         )}
 
@@ -894,7 +904,14 @@ export default function StudentsPage() {
                             Все уроки курса удалены из шаблона — включите показ удалённых.
                           </p>
                         ) : (
-                          <ul className="curriculum-list">
+                          <ul
+                            className={
+                              order.editing ? 'curriculum-list curriculum-list-editing' : 'curriculum-list'
+                            }
+                            onDragOver={order.handleDragOver}
+                            onDrop={order.handleDrop}
+                            onDragEnd={order.handleDragEnd}
+                          >
                             {visibleCourseLessons.map((lesson, index) => {
                               const hasNext = index + 1 < visibleCourseLessons.length
                               const selectedClass =
@@ -905,28 +922,19 @@ export default function StudentsPage() {
                                 'curriculum-row',
                                 'curriculum-row-col',
                                 lesson.removedFromTemplate ? 'curriculum-row-archived' : '',
-                                draggingLessonId === lesson.id ? 'curriculum-row-dragging' : '',
+                                order.draggingId === lesson.id ? 'curriculum-row-dragging' : '',
                               ]
                                 .filter(Boolean)
                                 .join(' ')
 
                               return (
+                                <Fragment key={lesson.id}>
+                                  {order.dropGap === index && (
+                                    <li className="curriculum-slot" aria-hidden="true" />
+                                  )}
                                   <li
-                                  key={lesson.id}
                                   data-lesson-row={lesson.id}
-                                  data-drop-before={dropGap === index ? 'true' : 'false'}
-                                  data-drop-after={
-                                    dropGap === visibleCourseLessons.length &&
-                                    index === visibleCourseLessons.length - 1
-                                      ? 'true'
-                                      : 'false'
-                                  }
                                   className={rowClass}
-                                  draggable={!lesson.completed && !saving && editingLessonId !== lesson.id}
-                                  onDragStart={(event) => handleDragStart(event, lesson.id)}
-                                  onDragOver={(event) => handleDragOver(event, index)}
-                                  onDrop={(event) => handleDropLesson(event, index)}
-                                  onDragEnd={handleDragEnd}
                                 >
                                   {editingLessonId === lesson.id ? (
                                     <form className="stack-sm full-width" onSubmit={handleSaveLesson}>
@@ -955,7 +963,7 @@ export default function StudentsPage() {
                                         >
                                           Отмена
                                         </button>
-                                        <button type="submit" className="primary-button" disabled={saving}>
+                                        <button type="submit" className="primary-button" disabled={saving || order.editing}>
                                           Сохранить
                                         </button>
                                       </div>
@@ -964,10 +972,14 @@ export default function StudentsPage() {
                                     <>
                                       <div className="curriculum-main">
                                         <div className="order-controls">
-                                          {!lesson.completed && (
+                                          {order.editing && !lesson.completed && (
                                             <span
                                               className="drag-handle"
+                                              draggable
                                               title="Перетащите, чтобы изменить порядок"
+                                              onDragStart={(event) =>
+                                                order.handleDragStart(event, lesson.id)
+                                              }
                                             >
                                               ⠿
                                             </span>
@@ -980,7 +992,7 @@ export default function StudentsPage() {
                                           className="item-check"
                                           checked={lesson.completed}
                                           onChange={() => handleCompleteLesson(lesson)}
-                                          disabled={saving || lesson.completed}
+                                          disabled={saving || lesson.completed || order.editing}
                                           aria-label={`Отметить урок ${lesson.title} пройденным`}
                                         />
 
@@ -1007,7 +1019,7 @@ export default function StudentsPage() {
                                                 type="button"
                                                 className="icon-button"
                                                 onClick={() => startEditLesson(lesson)}
-                                                disabled={saving}
+                                                disabled={saving || order.editing}
                                                 aria-label="Изменить урок"
                                                 title="Изменить урок"
                                               >
@@ -1020,7 +1032,7 @@ export default function StudentsPage() {
                                                   type="button"
                                                   className="icon-button"
                                                   onClick={() => handleResetLesson(lesson.id)}
-                                                  disabled={saving}
+                                                  disabled={saving || order.editing}
                                                   aria-label="Сбросить урок к шаблону"
                                                   title="Вернуть контент из шаблона"
                                                 >
@@ -1032,7 +1044,7 @@ export default function StudentsPage() {
                                                   type="button"
                                                   className="icon-button"
                                                   onClick={() => handleDetachLesson(lesson.id)}
-                                                  disabled={saving}
+                                                  disabled={saving || order.editing}
                                                   aria-label="Отвязать урок от шаблона"
                                                   title="Записать текущий контент в урок и отвязать от шаблона"
                                                 >
@@ -1045,7 +1057,7 @@ export default function StudentsPage() {
                                             type="button"
                                             className="icon-button icon-button-danger"
                                             onClick={() => handleDeleteLesson(lesson)}
-                                            disabled={saving}
+                                            disabled={saving || order.editing}
                                             aria-label="Удалить урок"
                                             title="Удалить урок"
                                           >
@@ -1070,7 +1082,7 @@ export default function StudentsPage() {
                                                 type="button"
                                                 className="icon-button icon-button-compact"
                                                 onClick={() => handleAssignClass(lesson.id, null)}
-                                                disabled={saving}
+                                                disabled={saving || order.editing}
                                                 aria-label="Снять с занятия"
                                                 title="Снять с занятия"
                                               >
@@ -1092,7 +1104,7 @@ export default function StudentsPage() {
                                                   [lesson.id]: e.target.value,
                                                 }))
                                               }
-                                              disabled={saving}
+                                              disabled={saving || order.editing}
                                             >
                                               {currentCurriculum.upcomingLessons.map((les) => (
                                                 <option key={les.id} value={les.id}>
@@ -1104,7 +1116,7 @@ export default function StudentsPage() {
                                               type="button"
                                               className="ghost-button"
                                               onClick={() => handleAssignClass(lesson.id, Number(selectedClass))}
-                                              disabled={saving || !selectedClass}
+                                              disabled={saving || !selectedClass || order.editing}
                                             >
                                               Назначить на занятие
                                             </button>
@@ -1113,7 +1125,7 @@ export default function StudentsPage() {
                                                 type="button"
                                                 className="ghost-button"
                                                 onClick={() => handlePairAdjacent(lesson.id)}
-                                                disabled={saving || !selectedClass}
+                                                disabled={saving || !selectedClass || order.editing}
                                                 title="Назначить этот и следующий уроки на выбранное занятие"
                                               >
                                                 Спарить со следующим
@@ -1125,8 +1137,12 @@ export default function StudentsPage() {
                                     </>
                                   )}
                                 </li>
+                                </Fragment>
                               )
                             })}
+                            {order.dropGap === visibleCourseLessons.length && (
+                              <li className="curriculum-slot" aria-hidden="true" />
+                            )}
                           </ul>
                         )}
 
@@ -1139,7 +1155,7 @@ export default function StudentsPage() {
                               placeholder="Например, Индивидуальный разбор ошибок"
                               value={newLessonTitle}
                               onChange={(e) => setNewLessonTitle(e.target.value)}
-                              disabled={saving}
+                              disabled={saving || order.editing}
                               required
                             />
                           </label>
@@ -1149,11 +1165,11 @@ export default function StudentsPage() {
                               rows={2}
                               value={newLessonDescription}
                               onChange={(e) => setNewLessonDescription(e.target.value)}
-                              disabled={saving}
+                              disabled={saving || order.editing}
                             />
                           </label>
                           <div className="modal-actions">
-                            <button type="submit" className="primary-button" disabled={saving}>
+                            <button type="submit" className="primary-button" disabled={saving || order.editing}>
                               + Добавить урок в курс
                             </button>
                           </div>
@@ -1167,6 +1183,7 @@ export default function StudentsPage() {
           )}
         </section>
       </main>
+      <div ref={order.ghostRef} className="drag-ghost" aria-hidden="true" />
     </div>
   )
 }

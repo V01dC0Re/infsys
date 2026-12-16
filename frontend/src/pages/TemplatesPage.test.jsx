@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -50,13 +50,32 @@ function dragEvent(type, dataTransfer, clientY) {
   return event
 }
 
-function dragLesson(fromTitle, toTitle, clientY) {
-  const from = lessonRow(fromTitle)
-  const to = lessonRow(toTitle)
-  const dataTransfer = dataTransferFor(fromTitle)
-  fireEvent(from, dragEvent('dragstart', dataTransfer, 0))
-  fireEvent(to, dragEvent('dragover', dataTransfer, clientY))
-  fireEvent(to, dragEvent('drop', dataTransfer, clientY))
+function handleFor(title) {
+  return within(lessonRow(title)).getByText('⠿')
+}
+
+/** Список видимых уроков по DOM (без щели-заглушки). */
+function domOrder() {
+  return [...document.querySelectorAll('[data-lesson-row]')].map(
+    (row) => row.querySelector('strong').textContent,
+  )
+}
+
+function slotIndex() {
+  const list = document.querySelector('ul.curriculum-list')
+  return [...list.children].findIndex((child) => child.classList.contains('curriculum-slot'))
+}
+
+function dragHandleTo(fromTitle, clientY, { drop = false, dataTransfer, fromHandle } = {}) {
+  const handle = fromHandle ?? handleFor(fromTitle)
+  const list = document.querySelector('ul.curriculum-list')
+  const dt = dataTransfer ?? dataTransferFor(fromTitle)
+  fireEvent(handle, dragEvent('dragstart', dt, 0))
+  fireEvent(list, dragEvent('dragover', dt, clientY))
+  if (drop) {
+    fireEvent(list, dragEvent('drop', dt, clientY))
+    fireEvent(handle, dragEvent('dragend', dt, 0))
+  }
 }
 
 /**
@@ -86,13 +105,6 @@ function stubRowRects() {
   }
   return () => {
     HTMLElement.prototype.getBoundingClientRect = original
-  }
-}
-
-function lineState(li) {
-  return {
-    before: li.getAttribute('data-drop-before'),
-    after: li.getAttribute('data-drop-after'),
   }
 }
 
@@ -150,36 +162,82 @@ describe('TemplatesPage: действия — значки с подписями
   })
 })
 
-describe('TemplatesPage: линия не гаснет от dragleave', () => {
-  it('переход между строками (dragleave с relatedTarget = null) сохраняет линию', async () => {
+
+describe('TemplatesPage: режим изменения порядка', () => {
+  it('вне режима нет ручек и перетаскивание недоступно', async () => {
+    api.fetchTemplates.mockResolvedValue({ templates: [template([lesson(10), lesson(11), lesson(12)])] })
+    renderPage()
+    await screen.findByText('Урок 10')
+
+    expect(screen.queryByText('⠿')).not.toBeInTheDocument()
+    for (const title of ['Урок 10', 'Урок 11', 'Урок 12']) {
+      expect(lessonRow(title)).not.toHaveAttribute('draggable')
+    }
+    expect(screen.queryByRole('button', { name: 'Сохранить' })).not.toBeInTheDocument()
+  })
+
+  it('кнопка «Изменить порядок» включает режим без запросов к серверу', async () => {
+    api.fetchTemplates.mockResolvedValue({ templates: [template([lesson(10), lesson(11)])] })
+    renderPage()
+    await screen.findByText('Урок 10')
+
+    await userEvent.click(screen.getByRole('button', { name: 'Изменить порядок' }))
+
+    expect(screen.getAllByText('⠿')).toHaveLength(2)
+    expect(screen.getByRole('button', { name: 'Сохранить' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Сбросить' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Отмена' })).toBeInTheDocument()
+    expect(api.reorderTemplateLessons).not.toHaveBeenCalled()
+  })
+})
+
+describe('TemplatesPage: перетаскивание работает с первого события', () => {
+  it('dragstart и dragover в одном тике: щель появляется (id в ref, а не в state)', async () => {
     api.fetchTemplates.mockResolvedValue({ templates: [template([lesson(10), lesson(11), lesson(12)])] })
     const restore = stubRowRects()
     try {
       renderPage()
       await screen.findByText('Урок 10')
+      await userEvent.click(screen.getByRole('button', { name: 'Изменить порядок' }))
 
-      const rows = ['Урок 10', 'Урок 11', 'Урок 12'].map(lessonRow)
-      const list = rows[0].parentElement
+      const handle = handleFor('Урок 12')
+      const list = document.querySelector('ul.curriculum-list')
       const dataTransfer = dataTransferFor('Урок 12')
-      fireEvent(rows[2], dragEvent('dragstart', dataTransfer, 0))
-      fireEvent(rows[1], dragEvent('dragover', dataTransfer, 55))
-      expect(lineState(rows[1]).before).toBe('true')
 
-      // Браузер шлёт dragleave при переходе между дочерними элементами
-      // с relatedTarget = null — раньше это гасило линию.
-      fireEvent(list, dragEvent('dragleave', dataTransfer, 55))
-      fireEvent(rows[2], dragEvent('dragleave', dataTransfer, 55))
-      expect(lineState(rows[1]).before).toBe('true')
+      // Оба события синхронно, без flush между ними: так ведёт себя браузер,
+      // и именно на этом ломалось перетаскивание «через раз».
+      act(() => {
+        handle.dispatchEvent(dragEvent('dragstart', dataTransfer, 0))
+        list.dispatchEvent(dragEvent('dragover', dataTransfer, 5))
+      })
 
-      fireEvent(rows[2], dragEvent('dragend', dataTransfer, 0))
+      expect(document.querySelector('.curriculum-slot')).not.toBeNull()
+      expect(slotIndex()).toBe(0)
     } finally {
       restore()
     }
   })
+
+  it('перетаскивание начинается только с ручки ⠿, а не со строки или кнопок', async () => {
+    api.fetchTemplates.mockResolvedValue({ templates: [template([lesson(10), lesson(11)])] })
+    renderPage()
+    await screen.findByText('Урок 10')
+    await userEvent.click(screen.getByRole('button', { name: 'Изменить порядок' }))
+
+    for (const title of ['Урок 10', 'Урок 11']) {
+      const row = lessonRow(title)
+      expect(row).not.toHaveAttribute('draggable')
+      expect(within(row).getByText('⠿')).toHaveAttribute('draggable', 'true')
+    }
+    // Кнопки действий не draggable — клики по ним не начинают drag.
+    for (const button of screen.getAllByRole('button', { name: 'Изменить урок' })) {
+      expect(button).not.toHaveAttribute('draggable')
+    }
+  })
 })
 
-describe('TemplatesPage: перестановка уроков drag&drop', () => {
-  it('отправляет полный список id, сохраняя скрытый архивный урок на месте', async () => {
+describe('TemplatesPage: черновик порядка — без автосохранения', () => {
+  it('drop меняет порядок только локально, а «Сохранить» шлёт один PUT полным списком', async () => {
     const initial = template([lesson(10), lesson(11, { archived: true }), lesson(12)])
     api.fetchTemplates.mockResolvedValue({ templates: [initial] })
     api.reorderTemplateLessons.mockResolvedValue(
@@ -190,90 +248,161 @@ describe('TemplatesPage: перестановка уроков drag&drop', () =>
     try {
       renderPage()
       await screen.findByText('Урок 10')
+      await userEvent.click(screen.getByRole('button', { name: 'Изменить порядок' }))
 
       // Верхняя половина первой строки — вставка в начало списка.
-      dragLesson('Урок 12', 'Урок 10', 5)
+      dragHandleTo('Урок 12', 5, { drop: true })
+
+      expect(domOrder()).toEqual(['Урок 12', 'Урок 10'])
+      expect(api.reorderTemplateLessons).not.toHaveBeenCalled()
+
+      await userEvent.click(screen.getByRole('button', { name: 'Сохранить' }))
 
       await waitFor(() => {
+        expect(api.reorderTemplateLessons).toHaveBeenCalledTimes(1)
         expect(api.reorderTemplateLessons).toHaveBeenCalledWith(1, [12, 11, 10])
       })
     } finally {
       restore()
     }
   })
-})
 
-describe('TemplatesPage: линия вставки между уроками', () => {
-  it('линия встаёт над строкой в верхней половине и под строкой в нижней', async () => {
+  it('«Сбросить» возвращает исходный порядок и не шлёт запросов', async () => {
     api.fetchTemplates.mockResolvedValue({ templates: [template([lesson(10), lesson(11), lesson(12)])] })
     const restore = stubRowRects()
     try {
       renderPage()
       await screen.findByText('Урок 10')
+      await userEvent.click(screen.getByRole('button', { name: 'Изменить порядок' }))
 
-      const rows = ['Урок 10', 'Урок 11', 'Урок 12'].map(lessonRow)
-      // Тащим последний урок: разрывы 0 и 1 для него не «своё место».
-      const dataTransfer = dataTransferFor('Урок 12')
-      fireEvent(rows[2], dragEvent('dragstart', dataTransfer, 0))
+      dragHandleTo('Урок 12', 5, { drop: true })
+      expect(domOrder()).toEqual(['Урок 12', 'Урок 10', 'Урок 11'])
 
-      // Верхняя половина первой строки (top 0, середина 20) — разрыв перед ней.
-      fireEvent(rows[0], dragEvent('dragover', dataTransfer, 5))
-      expect(lineState(rows[0]).before).toBe('true')
-      expect(lineState(rows[0]).after).toBe('false')
+      await userEvent.click(screen.getByRole('button', { name: 'Сбросить' }))
 
-      // Нижняя половина первой строки — разрыв после неё: линия над второй строкой.
-      fireEvent(rows[0], dragEvent('dragover', dataTransfer, 35))
-      expect(lineState(rows[0]).before).toBe('false')
-      expect(lineState(rows[0]).after).toBe('false')
-      expect(lineState(rows[1]).before).toBe('true')
-      expect(lineState(rows[1]).after).toBe('false')
-
-      fireEvent(rows[2], dragEvent('dragend', dataTransfer, 0))
+      expect(domOrder()).toEqual(['Урок 10', 'Урок 11', 'Урок 12'])
+      expect(api.reorderTemplateLessons).not.toHaveBeenCalled()
+      // Режим остаётся включённым.
+      expect(screen.getAllByText('⠿')).toHaveLength(3)
     } finally {
       restore()
     }
   })
 
-  it('курсор ниже последней строки даёт линию в конце списка', async () => {
+  it('«Отмена» выходит из режима без сохранения', async () => {
     api.fetchTemplates.mockResolvedValue({ templates: [template([lesson(10), lesson(11)])] })
     const restore = stubRowRects()
     try {
       renderPage()
       await screen.findByText('Урок 10')
+      await userEvent.click(screen.getByRole('button', { name: 'Изменить порядок' }))
 
-      const rows = ['Урок 10', 'Урок 11'].map(lessonRow)
-      const dataTransfer = dataTransferFor('Урок 10')
-      fireEvent(rows[0], dragEvent('dragstart', dataTransfer, 0))
-      fireEvent(rows[1], dragEvent('dragover', dataTransfer, 500))
+      dragHandleTo('Урок 11', 5, { drop: true })
+      expect(domOrder()).toEqual(['Урок 11', 'Урок 10'])
 
-      expect(lineState(rows[1]).after).toBe('true')
-      expect(lineState(rows[1]).before).toBe('false')
+      await userEvent.click(screen.getByRole('button', { name: 'Отмена' }))
 
-      fireEvent(rows[0], dragEvent('dragend', dataTransfer, 0))
+      expect(domOrder()).toEqual(['Урок 10', 'Урок 11'])
+      expect(api.reorderTemplateLessons).not.toHaveBeenCalled()
+      expect(screen.queryByText('⠿')).not.toBeInTheDocument()
+    } finally {
+      restore()
+    }
+  })
+})
+
+describe('TemplatesPage: drop разрешён везде, меняет порядок только в допустимом разрыве', () => {
+  it('собственное место урока: drop не запрещён, но порядок не меняется', async () => {
+    api.fetchTemplates.mockResolvedValue({ templates: [template([lesson(10), lesson(11), lesson(12)])] })
+    const restore = stubRowRects()
+    try {
+      renderPage()
+      await screen.findByText('Урок 10')
+      await userEvent.click(screen.getByRole('button', { name: 'Изменить порядок' }))
+
+      const handle = handleFor('Урок 12')
+      const list = document.querySelector('ul.curriculum-list')
+      const dataTransfer = dataTransferFor('Урок 12')
+      fireEvent(handle, dragEvent('dragstart', dataTransfer, 0))
+
+      // Низ последней строки — собственное место урока 12: щели нет,
+      // но drop всё равно разрешён, чтобы курсор не показывал «запрет».
+      const event = dragEvent('dragover', dataTransfer, 135)
+      fireEvent(list, event)
+      expect(event.defaultPrevented).toBe(true)
+      expect(document.querySelector('.curriculum-slot')).toBeNull()
+
+      fireEvent(list, dragEvent('drop', dataTransfer, 135))
+      fireEvent(handle, dragEvent('dragend', dataTransfer, 0))
+
+      expect(domOrder()).toEqual(['Урок 10', 'Урок 11', 'Урок 12'])
+      expect(api.reorderTemplateLessons).not.toHaveBeenCalled()
+    } finally {
+      restore()
+    }
+  })
+})
+
+describe('TemplatesPage: щель-заглушка вместо линии', () => {
+  // Строки по 40px с промежутком 10px: середины 20, 70, 120.
+  async function renderInEditMode() {
+    api.fetchTemplates.mockResolvedValue({ templates: [template([lesson(10), lesson(11), lesson(12)])] })
+    renderPage()
+    await screen.findByText('Урок 10')
+    await userEvent.click(screen.getByRole('button', { name: 'Изменить порядок' }))
+  }
+
+  it('щель встаёт в начало, в середину и в конец списка', async () => {
+    const restore = stubRowRects()
+    try {
+      await renderInEditMode()
+      // Тащим последний урок: начало и середина — не «своё место».
+      const lastHandle = handleFor('Урок 12')
+      const list = document.querySelector('ul.curriculum-list')
+      const lastDt = dataTransferFor('Урок 12')
+      fireEvent(lastHandle, dragEvent('dragstart', lastDt, 0))
+
+      // Верх первой строки — начало списка (щель первым ребёнком списка).
+      fireEvent(list, dragEvent('dragover', lastDt, 5))
+      expect(slotIndex()).toBe(0)
+
+      // Низ первой строки — между первой и второй.
+      fireEvent(list, dragEvent('dragover', lastDt, 35))
+      expect(slotIndex()).toBe(1)
+
+      fireEvent(lastHandle, dragEvent('dragend', lastDt, 0))
+
+      // Тащим первый урок: низ последней строки — конец списка (щель последняя).
+      const firstHandle = handleFor('Урок 10')
+      const firstDt = dataTransferFor('Урок 10')
+      fireEvent(firstHandle, dragEvent('dragstart', firstDt, 0))
+      fireEvent(list, dragEvent('dragover', firstDt, 500))
+      const list2 = document.querySelector('ul.curriculum-list')
+      expect([...list2.children].at(-1).className).toBe('curriculum-slot')
+
+      fireEvent(firstHandle, dragEvent('dragend', firstDt, 0))
     } finally {
       restore()
     }
   })
 
-  it('drop в линию в конце списка переносит урок в конец', async () => {
-    api.fetchTemplates.mockResolvedValue({ templates: [template([lesson(10), lesson(11), lesson(12)])] })
-    api.reorderTemplateLessons.mockResolvedValue(
-      template([lesson(11), lesson(12), lesson(10)]),
-    )
+  it('drop в щель в конце списка переносит урок в конец', async () => {
     const restore = stubRowRects()
     try {
-      renderPage()
-      await screen.findByText('Урок 10')
+      await renderInEditMode()
+      dragHandleTo('Урок 10', 500, { drop: true })
+      expect(domOrder()).toEqual(['Урок 11', 'Урок 12', 'Урок 10'])
+    } finally {
+      restore()
+    }
+  })
 
-      const rows = ['Урок 10', 'Урок 11', 'Урок 12'].map(lessonRow)
-      const dataTransfer = dataTransferFor('Урок 10')
-      fireEvent(rows[0], dragEvent('dragstart', dataTransfer, 0))
-      fireEvent(rows[2], dragEvent('dragover', dataTransfer, 500))
-      fireEvent(rows[2], dragEvent('drop', dataTransfer, 500))
-
-      await waitFor(() => {
-        expect(api.reorderTemplateLessons).toHaveBeenCalledWith(1, [11, 12, 10])
-      })
+  it('щель исчезает после завершения перетаскивания', async () => {
+    const restore = stubRowRects()
+    try {
+      await renderInEditMode()
+      dragHandleTo('Урок 10', 35, { drop: true })
+      expect(document.querySelector('.curriculum-slot')).toBeNull()
     } finally {
       restore()
     }

@@ -1190,21 +1190,6 @@ button {
 }
 
 .curriculum-row {
-  /*
-   * Линия вставки: сплошная середина, к краям затухает — «тает» в строке,
-   * но сам разрыв читается чётко.
-   */
-  --drop-line: linear-gradient(
-    90deg,
-    transparent 0%,
-    rgb(29 78 111 / 30%) 8%,
-    var(--accent) 24%,
-    var(--accent) 76%,
-    rgb(29 78 111 / 30%) 92%,
-    transparent 100%
-  );
-
-  position: relative;
   display: flex;
   align-items: center;
   gap: 12px;
@@ -1247,39 +1232,61 @@ button {
 }
 
 /*
- * Линия вставки: подсвечивается не соседний урок, а разрыв между строками.
- * Линия — псевдоэлемент строки, поэтому не участвует в раскладке grid-списка
- * и не сдвигает строки при появлении и исчезновении. Появляется она
- * «раздвигаясь из центра» (scaleX), а к концам затухает (градиент `--drop-line`).
+ * Место вставки — пустая щель-заглушка внутри списка: занимает место в
+ * раскладке (строки расходятся) и не может быть перекрыта «призраком»
+ * перетаскивания, потому что это обычный элемент потока.
  */
-.curriculum-row::before,
-.curriculum-row::after {
-  content: '';
-  position: absolute;
-  left: 0;
-  right: 0;
-  height: 3px;
-  border-radius: 999px;
-  background: var(--drop-line);
-  box-shadow: 0 0 0 1px rgb(255 255 255 / 75%), 0 1px 6px rgb(29 78 111 / 35%);
-  transform: scaleX(0);
-  opacity: 0;
-  transition: transform 140ms ease, opacity 140ms ease;
+.curriculum-slot {
+  height: 46px;
+  border: 2px dashed var(--accent);
+  border-radius: 10px;
+  background: var(--accent-soft);
+  list-style: none;
   pointer-events: none;
 }
 
-.curriculum-row[data-drop-before='true']::before,
-.curriculum-row[data-drop-after='true']::after {
-  transform: scaleX(1);
-  opacity: 1;
+/* В режиме изменения порядка строки не «прыгают» под курсором при вставке. */
+.curriculum-list-editing {
+  gap: 10px;
 }
 
-.curriculum-row[data-drop-before='true']::before {
-  top: -6px;
+/* Компактный «призрак» перетаскивания вместо системного снимка строки. */
+.drag-ghost {
+  position: fixed;
+  top: -1000px;
+  left: -1000px;
+  max-width: 220px;
+  padding: 6px 12px;
+  overflow: hidden;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--accent);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  background: var(--surface);
+  border: 1px solid var(--accent);
+  border-radius: 999px;
+  box-shadow: 0 8px 20px rgb(20 23 26 / 18%);
+  pointer-events: none;
 }
 
-.curriculum-row[data-drop-after='true']::after {
-  bottom: -6px;
+/* Панель режима изменения порядка: сохранить / сбросить / отмена. */
+.order-mode-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 0 0 14px;
+  padding: 10px 14px;
+  background: var(--accent-soft);
+  border: 1px solid rgb(29 78 111 / 18%);
+  border-radius: 10px;
+}
+
+.order-mode-hint {
+  font-size: 12px;
+  color: var(--ink-soft);
 }
 
 .item-check {

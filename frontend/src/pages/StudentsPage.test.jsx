@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -108,13 +108,32 @@ function dragEvent(type, dataTransfer, clientY) {
   return event
 }
 
-function dragLesson(fromTitle, toTitle, clientY) {
-  const from = lessonRow(fromTitle)
-  const to = lessonRow(toTitle)
+function handleFor(title) {
+  return within(lessonRow(title)).getByText('⠿')
+}
+
+/** Порядок строк по DOM (включая пройденные, без щели-заглушки). */
+function domOrder() {
+  return [...document.querySelectorAll('[data-lesson-row]')].map(
+    (row) => row.querySelector('strong').textContent,
+  )
+}
+
+function slotIndex() {
+  const list = document.querySelector('ul.curriculum-list')
+  return [...list.children].findIndex((child) => child.classList.contains('curriculum-slot'))
+}
+
+function dragHandleTo(fromTitle, clientY, { drop = false } = {}) {
+  const handle = handleFor(fromTitle)
+  const list = document.querySelector('ul.curriculum-list')
   const dataTransfer = dataTransferMock(fromTitle.replace(/\D/g, ''))
-  fireEvent(from, dragEvent('dragstart', dataTransfer, 0))
-  fireEvent(to, dragEvent('dragover', dataTransfer, clientY))
-  fireEvent(to, dragEvent('drop', dataTransfer, clientY))
+  fireEvent(handle, dragEvent('dragstart', dataTransfer, 0))
+  fireEvent(list, dragEvent('dragover', dataTransfer, clientY))
+  if (drop) {
+    fireEvent(list, dragEvent('drop', dataTransfer, clientY))
+    fireEvent(handle, dragEvent('dragend', dataTransfer, 0))
+  }
 }
 
 /**
@@ -259,8 +278,37 @@ describe('StudentsPage: архивные уроки курса', () => {
   })
 })
 
+describe('StudentsPage: режим изменения порядка', () => {
+  it('вне режима нет ручек и строки не перетаскиваются', async () => {
+    api.fetchStudentCurriculum.mockResolvedValue(
+      curriculum('Курс Анны', [lesson(100), lesson(101)]),
+    )
+    renderPage('/students/1')
+    await screen.findByText('Урок 100')
+
+    expect(screen.queryByText('⠿')).not.toBeInTheDocument()
+    expect(lessonRow('Урок 100')).not.toHaveAttribute('draggable')
+    expect(screen.queryByRole('button', { name: 'Сохранить' })).not.toBeInTheDocument()
+  })
+
+  it('«Изменить порядок» включает режим без запросов к серверу', async () => {
+    api.fetchStudentCurriculum.mockResolvedValue(
+      curriculum('Курс Анны', [lesson(100), lesson(101)]),
+    )
+    renderPage('/students/1')
+    await screen.findByText('Урок 100')
+
+    await userEvent.click(screen.getByRole('button', { name: 'Изменить порядок' }))
+
+    expect(screen.getAllByText('⠿')).toHaveLength(2)
+    expect(screen.getByRole('button', { name: 'Сохранить' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Сбросить' })).toBeInTheDocument()
+    expect(api.reorderCourseLessons).not.toHaveBeenCalled()
+  })
+})
+
 describe('StudentsPage: перестановка уроков drag&drop', () => {
-  it('переставляет уроки полным списком id, сохраняя скрытые на местах', async () => {
+  it('drop меняет порядок локально, а «Сохранить» шлёт один PUT полным списком', async () => {
     api.fetchStudentCurriculum.mockResolvedValue(
       curriculum('Курс Анны', [
         lesson(100),
@@ -280,11 +328,18 @@ describe('StudentsPage: перестановка уроков drag&drop', () => 
     try {
       renderPage('/students/1')
       await screen.findByText('Урок 100')
+      await userEvent.click(screen.getByRole('button', { name: 'Изменить порядок' }))
 
       // Верхняя половина первой строки — вставка в начало списка.
-      dragLesson('Урок 102', 'Урок 100', 5)
+      dragHandleTo('Урок 102', 5, { drop: true })
+
+      expect(domOrder()).toEqual(['Урок 102', 'Урок 100'])
+      expect(api.reorderCourseLessons).not.toHaveBeenCalled()
+
+      await userEvent.click(screen.getByRole('button', { name: 'Сохранить' }))
 
       await waitFor(() => {
+        expect(api.reorderCourseLessons).toHaveBeenCalledTimes(1)
         expect(api.reorderCourseLessons).toHaveBeenCalledWith(10, [102, 101, 100])
       })
     } finally {
@@ -292,29 +347,58 @@ describe('StudentsPage: перестановка уроков drag&drop', () => 
     }
   })
 
-  it('не даёт перетащить пройденный урок и переставить уроки через него', async () => {
+  it('«Сбросить» возвращает исходный порядок без запросов', async () => {
     api.fetchStudentCurriculum.mockResolvedValue(
-      curriculum('Курс Анны', [lesson(100), lesson(101, { completed: true }), lesson(102)]),
+      curriculum('Курс Анны', [lesson(100), lesson(101), lesson(102)]),
     )
+    const restore = stubRowRects()
+    try {
+      renderPage('/students/1')
+      await screen.findByText('Урок 100')
+      await userEvent.click(screen.getByRole('button', { name: 'Изменить порядок' }))
 
-    renderPage('/students/1')
-    await screen.findByText('Урок 100')
+      dragHandleTo('Урок 102', 5, { drop: true })
+      expect(domOrder()).toEqual(['Урок 102', 'Урок 100', 'Урок 101'])
 
-    const completedRow = lessonRow('Урок 101')
-    expect(completedRow).toHaveAttribute('draggable', 'false')
-    expect(lessonRow('Урок 100')).toHaveAttribute('draggable', 'true')
-    expect(
-      within(completedRow).queryByTitle('Перетащите, чтобы изменить порядок'),
-    ).not.toBeInTheDocument()
+      await userEvent.click(screen.getByRole('button', { name: 'Сбросить' }))
 
-    dragLesson('Урок 100', 'Урок 102', 5)
+      expect(domOrder()).toEqual(['Урок 100', 'Урок 101', 'Урок 102'])
+      expect(api.reorderCourseLessons).not.toHaveBeenCalled()
+      expect(screen.getAllByText('⠿')).toHaveLength(3)
+    } finally {
+      restore()
+    }
+  })
 
-    expect(api.reorderCourseLessons).not.toHaveBeenCalled()
+  it('dragstart и dragover в одном тике: щель появляется', async () => {
+    api.fetchStudentCurriculum.mockResolvedValue(
+      curriculum('Курс Анны', [lesson(100), lesson(101), lesson(102)]),
+    )
+    const restore = stubRowRects()
+    try {
+      renderPage('/students/1')
+      await screen.findByText('Урок 100')
+      await userEvent.click(screen.getByRole('button', { name: 'Изменить порядок' }))
+
+      const handle = handleFor('Урок 102')
+      const list = document.querySelector('ul.curriculum-list')
+      const dataTransfer = dataTransferMock(102)
+
+      act(() => {
+        handle.dispatchEvent(dragEvent('dragstart', dataTransfer, 0))
+        list.dispatchEvent(dragEvent('dragover', dataTransfer, 5))
+      })
+
+      expect(document.querySelector('.curriculum-slot')).not.toBeNull()
+      expect(slotIndex()).toBe(0)
+    } finally {
+      restore()
+    }
   })
 })
 
-describe('StudentsPage: линия вставки между уроками', () => {
-  it('не показывает линию через пройденный урок, но показывает внутри сегмента', async () => {
+describe('StudentsPage: пройденный урок в режиме порядка', () => {
+  async function renderCompletedInEditMode() {
     // 101 — пройденный разделитель; сегменты: [100] и [102, 103].
     api.fetchStudentCurriculum.mockResolvedValue(
       curriculum('Курс Анны', [
@@ -324,25 +408,51 @@ describe('StudentsPage: линия вставки между уроками', ()
         lesson(103),
       ]),
     )
+    renderPage('/students/1')
+    await screen.findByText('Урок 100')
+    await userEvent.click(screen.getByRole('button', { name: 'Изменить порядок' }))
+  }
+
+  it('у пройденного урока нет ручки, а у остальных есть', async () => {
+    await renderCompletedInEditMode()
+
+    expect(within(lessonRow('Урок 101')).queryByText('⠿')).not.toBeInTheDocument()
+    expect(within(lessonRow('Урок 100')).getByText('⠿')).toHaveAttribute('draggable', 'true')
+    expect(lessonRow('Урок 101')).not.toHaveAttribute('draggable')
+  })
+
+  it('не даёт перетащить через пройденный урок и не показывает щель', async () => {
     const restore = stubRowRects()
     try {
-      renderPage('/students/1')
-      await screen.findByText('Урок 100')
+      await renderCompletedInEditMode()
+      const handle = handleFor('Урок 100')
+      const list = document.querySelector('ul.curriculum-list')
+      const dataTransfer = dataTransferMock(100)
+      fireEvent(handle, dragEvent('dragstart', dataTransfer, 0))
 
-      const rows = ['Урок 100', 'Урок 101', 'Урок 102', 'Урок 103'].map(lessonRow)
-      const dataTransfer = dataTransferMock(103)
-      fireEvent(rows[3], dragEvent('dragstart', dataTransfer, 0))
+      // Верхняя половина второй (пройденной) строки — разрыв через разделитель.
+      fireEvent(list, dragEvent('dragover', dataTransfer, 55))
+      expect(document.querySelector('.curriculum-slot')).toBeNull()
 
-      // Верхняя половина второй строки — разрыв через пройденный урок: линии нет.
-      fireEvent(rows[1], dragEvent('dragover', dataTransfer, 55))
-      expect(rows.every((row) => row.getAttribute('data-drop-before') === 'false')).toBe(true)
-      expect(rows.every((row) => row.getAttribute('data-drop-after') === 'false')).toBe(true)
+      // Верхняя половина третьей строки — всё ещё через пройденный урок.
+      fireEvent(list, dragEvent('dragover', dataTransfer, 105))
+      expect(document.querySelector('.curriculum-slot')).toBeNull()
 
-      // Верхняя половина третьей строки — разрыв внутри своего сегмента: линия есть.
-      fireEvent(rows[2], dragEvent('dragover', dataTransfer, 105))
-      expect(rows[2].getAttribute('data-drop-before')).toBe('true')
+      fireEvent(list, dragEvent('drop', dataTransfer, 105))
+      fireEvent(handle, dragEvent('dragend', dataTransfer, 0))
+      expect(domOrder()).toEqual(['Урок 100', 'Урок 101', 'Урок 102', 'Урок 103'])
+    } finally {
+      restore()
+    }
+  })
 
-      fireEvent(rows[3], dragEvent('dragend', dataTransfer, 0))
+  it('внутри своего сегмента щель появляется и перестановка работает', async () => {
+    const restore = stubRowRects()
+    try {
+      await renderCompletedInEditMode()
+      // Разрыв 2 — между 102 и 103 (внутри сегмента после разделителя).
+      dragHandleTo('Урок 103', 80, { drop: true })
+      expect(domOrder()).toEqual(['Урок 100', 'Урок 101', 'Урок 103', 'Урок 102'])
     } finally {
       restore()
     }

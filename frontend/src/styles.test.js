@@ -51,40 +51,33 @@ describe('styles.css: перестановка уроков drag&drop', () => {
     expect(handle).toContain('user-select: none')
   })
 
-  it('вместо подсветки строки рисуется линия вставки в разрыве', () => {
-    // Подсветка соседней строки убрана: линия показывает место вставки.
+  it('место вставки — щель-заглушка, а не подсветка строки и не линия', () => {
+    // Подсветка соседней строки и псевдоэлементы-линии убраны.
     expect(ruleBody('.curriculum-row-drop-target')).toBeNull()
     expect(ruleBody('.curriculum-drop-line')).toBeNull()
+    expect(css).not.toContain('--drop-line')
+    expect(css).not.toContain("data-drop-before")
+    expect(css).not.toContain("data-drop-after")
   })
 
-  it('линия вставки — псевдоэлемент строки, не влияющий на раскладку', () => {
-    const start = css.indexOf('.curriculum-row::before,')
-    expect(start).toBeGreaterThan(-1)
-    const block = css.slice(start, css.indexOf('}', start))
-    expect(block).toContain('position: absolute')
-    expect(block).toContain('pointer-events: none')
-    expect(block).toContain('transform: scaleX(0)')
+  it('щель-заглушка занимает место в потоке и видна', () => {
+    const slot = ruleBody('.curriculum-slot')
+    expect(slot).toContain('height: 46px')
+    expect(slot).toContain('border: 2px dashed')
+    expect(slot).toContain('pointer-events: none')
+    // Никакого абсолютного позиционирования: щель раздвигает строки.
+    expect(slot).not.toContain('position: absolute')
   })
 
-  it('линия затухает к концам и растёт из центра', () => {
-    const line = ruleBody('.curriculum-row')
-    expect(line).toContain('--drop-line')
-    // Градиент: прозрачный край → сплошная середина → прозрачный край.
-    expect(line).toMatch(/transparent 0%/)
-    expect(line).toMatch(/transparent 100%/)
-    expect(line).toContain('var(--accent) 24%')
-    expect(line).toContain('var(--accent) 76%')
-
-    const active = ruleBody(
-      ".curriculum-row[data-drop-before='true']::before,\n.curriculum-row[data-drop-after='true']::after",
-    )
-    expect(active).toContain('transform: scaleX(1)')
-    expect(active).toContain('opacity: 1')
+  it('свой «призрак» перетаскивания уведён за пределы экрана', () => {
+    const ghost = ruleBody('.drag-ghost')
+    expect(ghost).toContain('position: fixed')
+    expect(ghost).toContain('top: -1000px')
   })
 
-  it('линия есть и над строкой, и под строкой', () => {
-    expect(css).toContain(".curriculum-row[data-drop-before='true']::before {")
-    expect(css).toContain(".curriculum-row[data-drop-after='true']::after {")
+  it('панель режима порядка оформлена', () => {
+    expect(ruleBody('.order-mode-bar')).toContain('display: flex')
+    expect(ruleBody('.order-mode-hint')).not.toBeNull()
   })
 
   it('стили удалённых управлений не возвращаются', () => {

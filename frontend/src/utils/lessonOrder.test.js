@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { canMoveToGap, gapFromPointer, moveToGap } from './lessonOrder'
+import {
+  canMoveToGap,
+  gapFromSnapshot,
+  moveToGap,
+  orderChanged,
+  snapshotRowMidpoints,
+} from './lessonOrder'
 
 function lesson(id, extra = {}) {
   return { id, title: `Урок ${id}`, ...extra }
@@ -9,36 +15,69 @@ function ids(lessons) {
   return lessons.map((item) => item.id)
 }
 
-describe('gapFromPointer: половина строки определяет разрыв', () => {
-  // Строка занимает 100..140, середина — 120.
-  const rect = { top: 100, height: 40 }
+describe('gapFromSnapshot: половина строки определяет разрыв', () => {
+  // Три строки по 40px с промежутком 10px: середины 120, 170, 220.
+  const rects = [
+    { top: 100, height: 40 },
+    { top: 150, height: 40 },
+    { top: 200, height: 40 },
+  ]
+  const mids = snapshotRowMidpoints(rects)
+
+  it('снимок берёт середины строк', () => {
+    expect(mids).toEqual([120, 170, 220])
+  })
 
   it('верхняя половина строки — разрыв перед ней', () => {
-    expect(gapFromPointer(0, rect, 105)).toBe(0)
-    expect(gapFromPointer(2, rect, 110)).toBe(2)
+    expect(gapFromSnapshot(mids, 105)).toBe(0)
+    expect(gapFromSnapshot(mids, 155)).toBe(1)
+    expect(gapFromSnapshot(mids, 205)).toBe(2)
   })
 
   it('нижняя половина строки — разрыв после неё', () => {
-    expect(gapFromPointer(0, rect, 135)).toBe(1)
-    expect(gapFromPointer(2, rect, 139)).toBe(3)
+    expect(gapFromSnapshot(mids, 135)).toBe(1)
+    expect(gapFromSnapshot(mids, 185)).toBe(2)
+    expect(gapFromSnapshot(mids, 500)).toBe(3)
   })
 
-  it('ровно по середине — после строки', () => {
-    expect(gapFromPointer(1, rect, 120)).toBe(2)
+  it('ровно по границе середин — разрыв перед этой строкой', () => {
+    expect(gapFromSnapshot(mids, 170)).toBe(1)
   })
 
-  it('верхняя половина первой строки — начало списка', () => {
-    expect(gapFromPointer(0, rect, 101)).toBe(0)
+  it('выше первой строки — начало списка', () => {
+    expect(gapFromSnapshot(mids, 10)).toBe(0)
   })
 
-  it('нижняя половина последней строки — конец списка', () => {
-    expect(gapFromPointer(4, rect, 139)).toBe(5)
+  it('пустой список и отсутствие координаты не ломают расчёт', () => {
+    expect(gapFromSnapshot([], 100)).toBe(0)
+    expect(gapFromSnapshot(null, 100)).toBe(0)
+    expect(gapFromSnapshot(mids, undefined)).toBe(3)
   })
 
-  it('без раскладки (нулевая высота) считаем курсор в нижней половине', () => {
-    expect(gapFromPointer(2, { top: 0, height: 0 }, 10)).toBe(3)
-    expect(gapFromPointer(2, null, 10)).toBe(3)
-    expect(gapFromPointer(2, rect, undefined)).toBe(3)
+  it('расчёт не зависит от появления щели-заглушки: снимок фиксирован', () => {
+    // Щель сдвинула строки на 46px вниз, но координаты берём из снимка.
+    expect(gapFromSnapshot(mids, 105)).toBe(0)
+    expect(gapFromSnapshot(mids, 185)).toBe(2)
+  })
+})
+
+describe('orderChanged: есть ли отличия черновика от исходного порядка', () => {
+  const lessons = [lesson(1), lesson(2), lesson(3)]
+
+  it('одинаковый порядок — не изменён', () => {
+    expect(orderChanged(lessons, [lesson(1), lesson(2), lesson(3)])).toBe(false)
+  })
+
+  it('перестановка — изменён', () => {
+    expect(orderChanged(lessons, [lesson(2), lesson(1), lesson(3)])).toBe(true)
+  })
+
+  it('без черновика — не изменён', () => {
+    expect(orderChanged(lessons, null)).toBe(false)
+  })
+
+  it('другая длина — изменён', () => {
+    expect(orderChanged(lessons, [lesson(1), lesson(2)])).toBe(true)
   })
 })
 

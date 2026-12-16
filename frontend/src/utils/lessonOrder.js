@@ -1,10 +1,10 @@
 /**
  * Перестановка уроков вставкой в разрыв между уроками.
  *
- * Урок не «меняется местами» с соседом: при перетаскивании подсвечивается
- * разрыв (линия между строками), и урок встаёт ровно в него, остальные
- * сдвигаются. Разрыв нумеруется по видимому списку: `0` — перед первым
- * уроком, `visible.length` — после последнего.
+ * Урок не «меняется местами» с соседом: при перетаскивании показывается
+ * пустая щель-заглушка в разрыве между строками, и урок встаёт ровно в неё,
+ * остальные сдвигаются. Разрыв нумеруется по видимому списку: `0` — перед
+ * первым уроком, `visible.length` — после последнего.
  *
  * Backend принимает `lessonIds` полным списком всех уроков (включая скрытые
  * в UI архивные уроки шаблона и уроки «удалён из шаблона»), поэтому результат
@@ -30,17 +30,39 @@ function splitVisible(fullLessons, hiddenIds) {
 }
 
 /**
- * Разрыв под курсором по строке с видимым индексом `index`: верхняя половина
- * строки — разрыв перед ней, нижняя — после. Поэтому верхняя половина первой
- * строки даёт начало списка, а нижняя половина последней — его конец.
- * `rect` — результат `getBoundingClientRect` этой строки.
+ * Снимок геометрии видимых строк на момент начала перетаскивания:
+ * середины строк по вертикали, в порядке списка.
+ *
+ * Геометрия снимается один раз, а не пересчитывается на каждом `dragover`:
+ * щель-заглушка занимает место и сдвигает строки, поэтому «живые» координаты
+ * заставляли бы разрыв перескакивать туда-сюда на границе строк.
  */
-export function gapFromPointer(index, rect, clientY) {
-  if (typeof clientY !== 'number' || Number.isNaN(clientY) || !rect || !(rect.height > 0)) {
-    // Без раскладки (например, в тестах) считаем, что курсор в нижней половине.
-    return index + 1
+export function snapshotRowMidpoints(rects) {
+  return rects.map((rect) => rect.top + rect.height / 2)
+}
+
+/**
+ * Разрыв под курсором по снимку середин строк: сколько середин оказалось
+ * выше курсора — такой и разрыв. Верхняя половина строки — разрыв перед ней,
+ * нижняя — после, поэтому верх первой строки даёт начало списка, а низ
+ * последней — его конец.
+ */
+export function gapFromSnapshot(midpoints, clientY) {
+  if (!midpoints || midpoints.length === 0) {
+    return 0
   }
-  return clientY < rect.top + rect.height / 2 ? index : index + 1
+  if (typeof clientY !== 'number' || Number.isNaN(clientY)) {
+    return midpoints.length
+  }
+  let gap = 0
+  for (const mid of midpoints) {
+    if (mid < clientY) {
+      gap += 1
+    } else {
+      break
+    }
+  }
+  return gap
 }
 
 /**
@@ -98,4 +120,15 @@ export function moveToGap(fullLessons, draggedId, gapIndex, options = {}) {
     next[slot] = reordered[index]
   })
   return next
+}
+
+/** Изменился ли порядок относительно исходного (сравнение по id). */
+export function orderChanged(originalLessons, draftLessons) {
+  if (!draftLessons) {
+    return false
+  }
+  if (originalLessons.length !== draftLessons.length) {
+    return true
+  }
+  return originalLessons.some((lesson, index) => lesson.id !== draftLessons[index].id)
 }
