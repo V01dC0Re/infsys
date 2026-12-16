@@ -58,12 +58,28 @@ describe('styles.css: перестановка уроков drag&drop', () => {
   })
 
   it('линия вставки — псевдоэлемент строки, не влияющий на раскладку', () => {
-    const active = css.slice(css.indexOf(".curriculum-row[data-drop-before='true']::before,"))
-    const block = active.slice(0, active.indexOf('}'))
+    const start = css.indexOf('.curriculum-row::before,')
+    expect(start).toBeGreaterThan(-1)
+    const block = css.slice(start, css.indexOf('}', start))
     expect(block).toContain('position: absolute')
-    expect(block).toContain('height: 3px')
-    expect(block).toContain('background: var(--accent)')
     expect(block).toContain('pointer-events: none')
+    expect(block).toContain('transform: scaleX(0)')
+  })
+
+  it('линия затухает к концам и растёт из центра', () => {
+    const line = ruleBody('.curriculum-row')
+    expect(line).toContain('--drop-line')
+    // Градиент: прозрачный край → насыщенный центр → прозрачный край.
+    expect(line).toMatch(/transparent 0%/)
+    expect(line).toMatch(/transparent 100%/)
+    // Насыщенный центр градиента.
+    expect(line).toContain('50%')
+
+    const active = ruleBody(
+      ".curriculum-row[data-drop-before='true']::before,\n.curriculum-row[data-drop-after='true']::after",
+    )
+    expect(active).toContain('transform: scaleX(1)')
+    expect(active).toContain('opacity: 1')
   })
 
   it('линия есть и над строкой, и под строкой', () => {

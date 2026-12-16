@@ -23,6 +23,7 @@ import {
   updateStudentCourse,
 } from '../api/client'
 import AppHeader from '../components/AppHeader'
+import Icon from '../components/Icon'
 import { formatShortDateTime } from '../utils/dateTime'
 import { canMoveToGap, gapFromPointer, moveToGap } from '../utils/lessonOrder'
 
@@ -628,16 +629,24 @@ export default function StudentsPage() {
                       </p>
                     </div>
                     <div className="action-group">
-                      <button type="button" className="ghost-button" onClick={startEditStudent}>
-                        Редактировать
+                      <button
+                        type="button"
+                        className="icon-button"
+                        onClick={startEditStudent}
+                        aria-label="Редактировать ученика"
+                        title="Редактировать ученика"
+                      >
+                        <Icon name="edit" />
                       </button>
                       <button
                         type="button"
-                        className="danger-ghost-button"
+                        className="icon-button icon-button-danger"
                         onClick={handleDeleteStudent}
                         disabled={saving}
+                        aria-label="Удалить ученика"
+                        title="Удалить ученика"
                       >
-                        Удалить
+                        <Icon name="trash" />
                       </button>
                     </div>
                   </div>
@@ -778,34 +787,39 @@ export default function StudentsPage() {
                               <div className="action-group">
                                 <button
                                   type="button"
-                                  className="ghost-button"
+                                  className="icon-button"
                                   onClick={() => {
                                     setEditCourseTitle(activeCourse.title)
                                     setRenamingCourse(true)
                                   }}
+                                  aria-label="Переименовать курс"
+                                  title="Переименовать курс"
                                 >
-                                  Переименовать
+                                  <Icon name="rename" />
                                 </button>
                                 {activeCourse.templateId &&
                                   (activeCourse.titleOverridden ||
                                     activeCourse.descriptionOverridden) && (
                                   <button
                                     type="button"
-                                    className="ghost-button"
+                                    className="icon-button"
                                     onClick={handleResetCourse}
                                     disabled={saving}
+                                    aria-label="Сбросить курс к шаблону"
                                     title="Вернуть название и описание из шаблона"
                                   >
-                                    Сбросить к шаблону
+                                    <Icon name="reset" />
                                   </button>
                                 )}
                                 <button
                                   type="button"
-                                  className="danger-ghost-button"
+                                  className="icon-button icon-button-danger"
                                   onClick={handleDeleteCourse}
                                   disabled={saving}
+                                  aria-label="Удалить курс"
+                                  title="Удалить курс"
                                 >
-                                  Удалить курс
+                                  <Icon name="trash" />
                                 </button>
                               </div>
                             </>
@@ -997,45 +1011,51 @@ export default function StudentsPage() {
                                             <>
                                               <button
                                                 type="button"
-                                                className="ghost-button"
+                                                className="icon-button"
                                                 onClick={() => startEditLesson(lesson)}
                                                 disabled={saving}
+                                                aria-label="Изменить урок"
+                                                title="Изменить урок"
                                               >
-                                                Изменить
+                                                <Icon name="edit" />
                                               </button>
                                               {lesson.templateLessonId &&
                                                 (lesson.titleOverridden ||
                                                   lesson.descriptionOverridden) && (
                                                 <button
                                                   type="button"
-                                                  className="ghost-button"
+                                                  className="icon-button"
                                                   onClick={() => handleResetLesson(lesson.id)}
                                                   disabled={saving}
+                                                  aria-label="Сбросить урок к шаблону"
                                                   title="Вернуть контент из шаблона"
                                                 >
-                                                  Сбросить к шаблону
+                                                  <Icon name="reset" />
                                                 </button>
                                               )}
                                               {lesson.templateLessonId && lesson.removedFromTemplate && (
                                                 <button
                                                   type="button"
-                                                  className="ghost-button"
+                                                  className="icon-button"
                                                   onClick={() => handleDetachLesson(lesson.id)}
                                                   disabled={saving}
+                                                  aria-label="Отвязать урок от шаблона"
                                                   title="Записать текущий контент в урок и отвязать от шаблона"
                                                 >
-                                                  Отвязать
+                                                  <Icon name="detach" />
                                                 </button>
                                               )}
                                             </>
                                           )}
                                           <button
                                             type="button"
-                                            className="danger-ghost-button"
+                                            className="icon-button icon-button-danger"
                                             onClick={() => handleDeleteLesson(lesson)}
                                             disabled={saving}
+                                            aria-label="Удалить урок"
+                                            title="Удалить урок"
                                           >
-                                            Удалить
+                                            <Icon name="trash" />
                                           </button>
                                         </div>
                                       </div>
@@ -1054,11 +1074,13 @@ export default function StudentsPage() {
                                             {!lesson.completed && (
                                               <button
                                                 type="button"
-                                                className="text-button"
+                                                className="icon-button icon-button-compact"
                                                 onClick={() => handleAssignClass(lesson.id, null)}
                                                 disabled={saving}
+                                                aria-label="Снять с занятия"
+                                                title="Снять с занятия"
                                               >
-                                                Снять с занятия
+                                                <Icon name="unassign" />
                                               </button>
                                             )}
                                           </div>

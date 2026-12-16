@@ -439,9 +439,40 @@ button {
 }
 
 .icon-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
   width: 34px;
+  padding: 0;
   font-size: 18px;
   line-height: 1;
+  color: var(--ink-soft);
+}
+
+.icon-button .icon {
+  display: block;
+}
+
+.icon-button-danger {
+  color: var(--busy);
+  border-color: #ecc6c0;
+}
+
+.icon-button-danger:hover:not(:disabled) {
+  border-color: #dfb0a8;
+  background: #fdeeeb;
+}
+
+.icon-button-compact {
+  width: 26px;
+  height: 26px;
+  border-radius: 6px;
+}
+
+.icon-button-compact .icon {
+  width: 14px;
+  height: 14px;
 }
 
 .ghost-button {
@@ -1159,6 +1190,18 @@ button {
 }
 
 .curriculum-row {
+  /* Линия вставки: насыщенный центр, прозрачные края — «затухает к концам». */
+  --drop-line: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgb(29 78 111 / 10%) 14%,
+    rgb(29 78 111 / 45%) 34%,
+    rgb(29 78 111 / 95%) 50%,
+    rgb(29 78 111 / 45%) 66%,
+    rgb(29 78 111 / 10%) 86%,
+    transparent 100%
+  );
+
   position: relative;
   display: flex;
   align-items: center;
@@ -1204,27 +1247,37 @@ button {
 /*
  * Линия вставки: подсвечивается не соседний урок, а разрыв между строками.
  * Линия — псевдоэлемент строки, поэтому не участвует в раскладке grid-списка
- * и не сдвигает строки при появлении и исчезновении.
+ * и не сдвигает строки при появлении и исчезновении. Появляется она
+ * «раздвигаясь из центра» (scaleX), а к концам затухает (градиент `--drop-line`).
  */
-.curriculum-row[data-drop-before='true']::before,
-.curriculum-row[data-drop-after='true']::after {
+.curriculum-row::before,
+.curriculum-row::after {
   content: '';
   position: absolute;
   left: 0;
   right: 0;
-  height: 3px;
-  border-radius: 2px;
-  background: var(--accent);
-  box-shadow: 0 0 0 2px var(--accent-soft);
+  height: 2px;
+  border-radius: 999px;
+  background: var(--drop-line);
+  filter: drop-shadow(0 0 3px rgb(29 78 111 / 25%));
+  transform: scaleX(0);
+  opacity: 0;
+  transition: transform 140ms ease, opacity 140ms ease;
   pointer-events: none;
 }
 
+.curriculum-row[data-drop-before='true']::before,
+.curriculum-row[data-drop-after='true']::after {
+  transform: scaleX(1);
+  opacity: 1;
+}
+
 .curriculum-row[data-drop-before='true']::before {
-  top: -7px;
+  top: -6px;
 }
 
 .curriculum-row[data-drop-after='true']::after {
-  bottom: -7px;
+  bottom: -6px;
 }
 
 .item-check {

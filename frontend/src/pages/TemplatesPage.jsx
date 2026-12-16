@@ -11,6 +11,7 @@ import {
   updateTemplateLesson,
 } from '../api/client'
 import AppHeader from '../components/AppHeader'
+import Icon from '../components/Icon'
 import { canMoveToGap, gapFromPointer, moveToGap } from '../utils/lessonOrder'
 
 export default function TemplatesPage() {
@@ -389,16 +390,24 @@ export default function TemplatesPage() {
                       </p>
                     </div>
                     <div className="action-group">
-                      <button type="button" className="ghost-button" onClick={startEditTemplate}>
-                        Редактировать
+                      <button
+                        type="button"
+                        className="icon-button"
+                        onClick={startEditTemplate}
+                        aria-label="Редактировать шаблон"
+                        title="Редактировать шаблон"
+                      >
+                        <Icon name="edit" />
                       </button>
                       <button
                         type="button"
-                        className="danger-ghost-button"
+                        className="icon-button icon-button-danger"
                         onClick={handleDeleteTemplate}
                         disabled={saving}
+                        aria-label="Удалить шаблон"
+                        title="Удалить шаблон"
                       >
-                        Удалить
+                        <Icon name="trash" />
                       </button>
                     </div>
                   </div>
@@ -540,24 +549,37 @@ export default function TemplatesPage() {
                             <div className="action-group">
                               <button
                                 type="button"
-                                className="ghost-button"
+                                className="icon-button"
                                 onClick={() => startEditLesson(lesson)}
                                 disabled={saving}
+                                aria-label="Изменить урок"
+                                title="Изменить урок"
                               >
-                                Изменить
+                                <Icon name="edit" />
                               </button>
-                              <button
-                                type="button"
-                                className={lesson.archived ? 'ghost-button' : 'danger-ghost-button'}
-                                onClick={() =>
-                                  lesson.archived
-                                    ? handleRestoreLesson(lesson.id)
-                                    : handleArchiveLesson(lesson.id)
-                                }
-                                disabled={saving}
-                              >
-                                {lesson.archived ? 'Вернуть' : 'Удалить'}
-                              </button>
+                              {lesson.archived ? (
+                                <button
+                                  type="button"
+                                  className="icon-button"
+                                  onClick={() => handleRestoreLesson(lesson.id)}
+                                  disabled={saving}
+                                  aria-label="Вернуть урок в шаблон"
+                                  title="Вернуть урок в шаблон"
+                                >
+                                  <Icon name="restore" />
+                                </button>
+                              ) : (
+                                <button
+                                  type="button"
+                                  className="icon-button icon-button-danger"
+                                  onClick={() => handleArchiveLesson(lesson.id)}
+                                  disabled={saving}
+                                  aria-label="Удалить урок из шаблона"
+                                  title="Удалить урок из шаблона"
+                                >
+                                  <Icon name="trash" />
+                                </button>
+                              )}
                             </div>
                           </>
                         )}

@@ -128,6 +128,28 @@ describe('TemplatesPage: архивные уроки', () => {
   })
 })
 
+describe('TemplatesPage: действия — значки с подписями', () => {
+  it('кнопки удаления и правки показываются значком, но доступны по имени', async () => {
+    api.fetchTemplates.mockResolvedValue({ templates: [template([lesson(10)])] })
+    renderPage()
+    await screen.findByText('Урок 10')
+
+    // Подписи «Редактировать»/«Удалить» ушли в aria-label и title.
+    expect(screen.queryByText('Редактировать')).not.toBeInTheDocument()
+    expect(screen.queryByText('Удалить')).not.toBeInTheDocument()
+
+    const editTemplate = screen.getByRole('button', { name: 'Редактировать шаблон' })
+    const deleteTemplate = screen.getByRole('button', { name: 'Удалить шаблон' })
+    const editLesson = screen.getByRole('button', { name: 'Изменить урок' })
+    const deleteLesson = screen.getByRole('button', { name: 'Удалить урок из шаблона' })
+
+    for (const button of [editTemplate, deleteTemplate, editLesson, deleteLesson]) {
+      expect(button.querySelector('svg')).not.toBeNull()
+      expect(button.getAttribute('title')).toBe(button.getAttribute('aria-label'))
+    }
+  })
+})
+
 describe('TemplatesPage: перестановка уроков drag&drop', () => {
   it('отправляет полный список id, сохраняя скрытый архивный урок на месте', async () => {
     const initial = template([lesson(10), lesson(11, { archived: true }), lesson(12)])

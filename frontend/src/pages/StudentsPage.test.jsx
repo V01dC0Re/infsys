@@ -349,6 +349,31 @@ describe('StudentsPage: линия вставки между уроками', ()
   })
 })
 
+describe('StudentsPage: действия — значки с подписями', () => {
+  it('профиль, курс и урок управляются значками с aria-label', async () => {
+    api.fetchStudentCurriculum.mockResolvedValue(curriculum('Курс Анны', [lesson(100)]))
+    renderPage('/students/1')
+    await screen.findByText('Урок 100')
+
+    expect(screen.queryByText('Редактировать')).not.toBeInTheDocument()
+    expect(screen.queryByText('Удалить')).not.toBeInTheDocument()
+    expect(screen.queryByText('Переименовать')).not.toBeInTheDocument()
+
+    const buttons = [
+      screen.getByRole('button', { name: 'Редактировать ученика' }),
+      screen.getByRole('button', { name: 'Удалить ученика' }),
+      screen.getByRole('button', { name: 'Переименовать курс' }),
+      screen.getByRole('button', { name: 'Удалить курс' }),
+      screen.getByRole('button', { name: 'Изменить урок' }),
+      screen.getByRole('button', { name: 'Удалить урок' }),
+    ]
+    for (const button of buttons) {
+      expect(button.querySelector('svg')).not.toBeNull()
+      expect(button.getAttribute('title')).toBe(button.getAttribute('aria-label'))
+    }
+  })
+})
+
 describe('StudentsPage: пройденный урок', () => {
   const assigned = {
     id: 5,
@@ -378,7 +403,9 @@ describe('StudentsPage: пройденный урок', () => {
     renderPage('/students/1')
     await screen.findByText('Урок 100')
 
-    expect(screen.queryByRole('button', { name: 'Изменить' })).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Сбросить к шаблону' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Изменить урок' })).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole('button', { name: 'Сбросить урок к шаблону' }),
+    ).not.toBeInTheDocument()
   })
 })
