@@ -270,12 +270,6 @@ export default function TemplatesPage() {
     setDropGap(null)
   }
 
-  const handleDragLeaveList = (event) => {
-    if (!event.currentTarget.contains(event.relatedTarget)) {
-      setDropGap(null)
-    }
-  }
-
   const handleDropLesson = async (event, index) => {
     event.preventDefault()
     const draggedId = draggingLessonId ?? Number(event.dataTransfer.getData('text/plain'))
@@ -471,7 +465,7 @@ export default function TemplatesPage() {
                 ) : visibleLessons.length === 0 ? (
                   <p className="empty-note">Все уроки удалены из шаблона — включите показ удалённых.</p>
                 ) : (
-                  <ul className="curriculum-list" onDragLeave={handleDragLeaveList}>
+                  <ul className="curriculum-list">
                     {visibleLessons.map((lesson, index) => (
                         <li
                           key={lesson.id}

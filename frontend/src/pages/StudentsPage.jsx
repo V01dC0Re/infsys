@@ -485,12 +485,6 @@ export default function StudentsPage() {
     setDropGap(null)
   }
 
-  const handleDragLeaveList = (event) => {
-    if (!event.currentTarget.contains(event.relatedTarget)) {
-      setDropGap(null)
-    }
-  }
-
   const handleDropLesson = async (event, index) => {
     event.preventDefault()
     const draggedId = draggingLessonId ?? Number(event.dataTransfer.getData('text/plain'))
@@ -900,7 +894,7 @@ export default function StudentsPage() {
                             Все уроки курса удалены из шаблона — включите показ удалённых.
                           </p>
                         ) : (
-                          <ul className="curriculum-list" onDragLeave={handleDragLeaveList}>
+                          <ul className="curriculum-list">
                             {visibleCourseLessons.map((lesson, index) => {
                               const hasNext = index + 1 < visibleCourseLessons.length
                               const selectedClass =

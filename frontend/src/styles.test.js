@@ -69,11 +69,11 @@ describe('styles.css: перестановка уроков drag&drop', () => {
   it('линия затухает к концам и растёт из центра', () => {
     const line = ruleBody('.curriculum-row')
     expect(line).toContain('--drop-line')
-    // Градиент: прозрачный край → насыщенный центр → прозрачный край.
+    // Градиент: прозрачный край → сплошная середина → прозрачный край.
     expect(line).toMatch(/transparent 0%/)
     expect(line).toMatch(/transparent 100%/)
-    // Насыщенный центр градиента.
-    expect(line).toContain('50%')
+    expect(line).toContain('var(--accent) 24%')
+    expect(line).toContain('var(--accent) 76%')
 
     const active = ruleBody(
       ".curriculum-row[data-drop-before='true']::before,\n.curriculum-row[data-drop-after='true']::after",

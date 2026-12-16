@@ -1190,15 +1190,17 @@ button {
 }
 
 .curriculum-row {
-  /* Линия вставки: насыщенный центр, прозрачные края — «затухает к концам». */
+  /*
+   * Линия вставки: сплошная середина, к краям затухает — «тает» в строке,
+   * но сам разрыв читается чётко.
+   */
   --drop-line: linear-gradient(
     90deg,
     transparent 0%,
-    rgb(29 78 111 / 10%) 14%,
-    rgb(29 78 111 / 45%) 34%,
-    rgb(29 78 111 / 95%) 50%,
-    rgb(29 78 111 / 45%) 66%,
-    rgb(29 78 111 / 10%) 86%,
+    rgb(29 78 111 / 30%) 8%,
+    var(--accent) 24%,
+    var(--accent) 76%,
+    rgb(29 78 111 / 30%) 92%,
     transparent 100%
   );
 
@@ -1256,10 +1258,10 @@ button {
   position: absolute;
   left: 0;
   right: 0;
-  height: 2px;
+  height: 3px;
   border-radius: 999px;
   background: var(--drop-line);
-  filter: drop-shadow(0 0 3px rgb(29 78 111 / 25%));
+  box-shadow: 0 0 0 1px rgb(255 255 255 / 75%), 0 1px 6px rgb(29 78 111 / 35%);
   transform: scaleX(0);
   opacity: 0;
   transition: transform 140ms ease, opacity 140ms ease;

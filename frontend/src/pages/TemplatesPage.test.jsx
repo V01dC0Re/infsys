@@ -150,6 +150,34 @@ describe('TemplatesPage: действия — значки с подписями
   })
 })
 
+describe('TemplatesPage: линия не гаснет от dragleave', () => {
+  it('переход между строками (dragleave с relatedTarget = null) сохраняет линию', async () => {
+    api.fetchTemplates.mockResolvedValue({ templates: [template([lesson(10), lesson(11), lesson(12)])] })
+    const restore = stubRowRects()
+    try {
+      renderPage()
+      await screen.findByText('Урок 10')
+
+      const rows = ['Урок 10', 'Урок 11', 'Урок 12'].map(lessonRow)
+      const list = rows[0].parentElement
+      const dataTransfer = dataTransferFor('Урок 12')
+      fireEvent(rows[2], dragEvent('dragstart', dataTransfer, 0))
+      fireEvent(rows[1], dragEvent('dragover', dataTransfer, 55))
+      expect(lineState(rows[1]).before).toBe('true')
+
+      // Браузер шлёт dragleave при переходе между дочерними элементами
+      // с relatedTarget = null — раньше это гасило линию.
+      fireEvent(list, dragEvent('dragleave', dataTransfer, 55))
+      fireEvent(rows[2], dragEvent('dragleave', dataTransfer, 55))
+      expect(lineState(rows[1]).before).toBe('true')
+
+      fireEvent(rows[2], dragEvent('dragend', dataTransfer, 0))
+    } finally {
+      restore()
+    }
+  })
+})
+
 describe('TemplatesPage: перестановка уроков drag&drop', () => {
   it('отправляет полный список id, сохраняя скрытый архивный урок на месте', async () => {
     const initial = template([lesson(10), lesson(11, { archived: true }), lesson(12)])
