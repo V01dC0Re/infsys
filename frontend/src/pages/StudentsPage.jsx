@@ -11,6 +11,7 @@ import {
   deleteStudent,
   deleteStudentCourse,
   detachCourseLesson,
+  distributeCourse,
   fetchStudentCurriculum,
   fetchStudents,
   fetchTemplates,
@@ -18,11 +19,14 @@ import {
   reorderCourseLessons,
   resetCourseLesson,
   resetStudentCourse,
+  swapLessons,
+  syncCourseOrder,
   updateCourseLesson,
   updateStudent,
   updateStudentCourse,
 } from '../api/client'
 import AppHeader from '../components/AppHeader'
+import CourseLessonMaterials from '../components/CourseLessonMaterials'
 import Icon from '../components/Icon'
 import { formatShortDateTime } from '../utils/dateTime'
 import { useLessonReorder } from '../hooks/useLessonReorder'
@@ -90,6 +94,7 @@ export default function StudentsPage() {
 
   // Куда вставить новые уроки шаблона: пусто — в конец курса (§4.9)
   const [insertBeforeId, setInsertBeforeId] = useState('')
+  const [openMaterialsLessonId, setOpenMaterialsLessonId] = useState(null)
 
   useEffect(() => {
     if (!routeStudentId) {
@@ -488,6 +493,33 @@ export default function StudentsPage() {
     })
   }
 
+  const handleDistributeCourse = async () => {
+    if (!activeCourse) return
+    await run(async () => {
+      const updated = await distributeCourse(activeCourse.id)
+      replaceCourseInState(updated)
+    })
+  }
+
+  const handleSyncCourseOrder = async () => {
+    if (!activeCourse) return
+    await run(async () => {
+      const updated = await syncCourseOrder(activeCourse.id)
+      replaceCourseInState(updated)
+    })
+  }
+
+  const handleSwapUpcoming = async (firstLesson, secondLesson) => {
+    await run(async () => {
+      await swapLessons(firstLesson.id, {
+        targetLessonId: secondLesson.id,
+        version: firstLesson.version ?? null,
+        targetVersion: secondLesson.version ?? null,
+      })
+      await loadCurriculum(selectedStudentId, activeCourse?.id ?? null)
+    })
+  }
+
   const completedCount = activeCourse ? activeCourse.lessons.filter((l) => l.completed).length : 0
 
   return (
@@ -851,6 +883,31 @@ export default function StudentsPage() {
                                 : `Показать удалённые (${removedCount})`}
                             </button>
                           )}
+                          {!order.editing &&
+                            currentCurriculum.upcomingLessons.length > 0 &&
+                            courseLessons.some((l) => !l.completed && !l.lessonId) && (
+                            <button
+                              type="button"
+                              className="ghost-button"
+                              onClick={handleDistributeCourse}
+                              disabled={saving || order.editing}
+                              title="Расставить свободные темы курса по ближайшим пустым занятиям ученика"
+                            >
+                              Распределить по расписанию
+                            </button>
+                          )}
+                          {!order.editing &&
+                            courseLessons.some((l) => !l.completed && l.assignedLesson) && (
+                            <button
+                              type="button"
+                              className="ghost-button"
+                              onClick={handleSyncCourseOrder}
+                              disabled={saving || order.editing}
+                              title="Выстроить незавершённые темы по датам назначенных занятий"
+                            >
+                              Упорядочить по датам
+                            </button>
+                          )}
                           {!order.editing && courseLessons.length > 1 && (
                             <button
                               type="button"
@@ -992,7 +1049,24 @@ export default function StudentsPage() {
                                           className="item-check"
                                           checked={lesson.completed}
                                           onChange={() => handleCompleteLesson(lesson)}
-                                          disabled={saving || lesson.completed || order.editing}
+                                          disabled={
+                                            saving ||
+                                            lesson.completed ||
+                                            order.editing ||
+                                            Boolean(
+                                              lesson.assignedLesson &&
+                                                lesson.assignedLesson.status !== 'COMPLETED' &&
+                                                new Date(lesson.assignedLesson.endAt) > new Date(),
+                                            )
+                                          }
+                                          title={
+                                            !lesson.completed &&
+                                            lesson.assignedLesson &&
+                                            lesson.assignedLesson.status !== 'COMPLETED' &&
+                                            new Date(lesson.assignedLesson.endAt) > new Date()
+                                              ? 'Занятие ещё не прошло — отметить прохождение можно после окончания урока'
+                                              : undefined
+                                          }
                                           aria-label={`Отметить урок ${lesson.title} пройденным`}
                                         />
 
@@ -1013,6 +1087,20 @@ export default function StudentsPage() {
                                         </div>
 
                                         <div className="action-group">
+                                          <button
+                                            type="button"
+                                            className="icon-button"
+                                            onClick={() =>
+                                              setOpenMaterialsLessonId((prev) =>
+                                                prev === lesson.id ? null : lesson.id,
+                                              )
+                                            }
+                                            disabled={saving || order.editing}
+                                            aria-label="Материалы урока"
+                                            title="Материалы урока курса"
+                                          >
+                                            <Icon name="file" />
+                                          </button>
                                           {!lesson.completed && (
                                             <>
                                               <button
@@ -1069,13 +1157,28 @@ export default function StudentsPage() {
                                       <div className="curriculum-assign">
                                         {lesson.assignedLesson ? (
                                           <div className="assigned-bar">
-                                            <span className="assigned-badge">
+                                            <span
+                                              className={
+                                                lesson.completed || lesson.assignedLesson.status === 'COMPLETED'
+                                                  ? 'assigned-badge'
+                                                  : lesson.assignedLesson.status === 'CANCELLED'
+                                                    ? 'assigned-badge assigned-badge-muted'
+                                                    : 'assigned-badge assigned-badge-planned'
+                                              }
+                                            >
                                               Занятие:{' '}
                                               {formatShortDateTime(
                                                 lesson.assignedLesson.startAt,
                                                 lesson.assignedLesson.endAt,
                                               )}
                                               {lesson.lessonPosition === 1 ? ' · слот 2 (спаренное)' : ''}
+                                              {lesson.assignedLesson.status === 'COMPLETED'
+                                                ? ' · проведено'
+                                                : lesson.assignedLesson.status === 'CANCELLED'
+                                                  ? ' · отменено'
+                                                  : lesson.assignedLesson.status
+                                                    ? ' · запланировано'
+                                                    : ''}
                                             </span>
                                             {!lesson.completed && (
                                               <button
@@ -1134,6 +1237,14 @@ export default function StudentsPage() {
                                           </div>
                                         )}
                                       </div>
+
+                                      {openMaterialsLessonId === lesson.id && (
+                                        <CourseLessonMaterials
+                                          studentLessonId={lesson.id}
+                                          locked={lesson.completed}
+                                          disabled={saving || order.editing}
+                                        />
+                                      )}
                                     </>
                                   )}
                                 </li>
@@ -1179,6 +1290,55 @@ export default function StudentsPage() {
                   </>
                 )}
               </section>
+
+              {currentCurriculum && currentCurriculum.upcomingLessons.length > 0 && (
+                <section className="card">
+                  <div className="section-head">
+                    <h2>Предстоящие занятия ({currentCurriculum.upcomingLessons.length})</h2>
+                    {currentCurriculum.upcomingLessons.length > 1 && (
+                      <span className="card-hint">
+                        «⇄ Со следующим» меняет местами темы, материалы, чек-лист и доску.
+                      </span>
+                    )}
+                  </div>
+                  <ul className="upcoming-swap-list">
+                    {currentCurriculum.upcomingLessons.map((les, index) => {
+                      const nextLes = currentCurriculum.upcomingLessons[index + 1]
+                      const topics = les.topics || []
+                      return (
+                        <li key={les.id} className="upcoming-swap-row">
+                          <div className="curriculum-body">
+                            <strong>{formatShortDateTime(les.startAt, les.endAt)}</strong>
+                            {topics.length === 0 ? (
+                              <p className="empty-note">Темы пока не привязаны.</p>
+                            ) : (
+                              <div className="badge-row">
+                                {topics.map((t) => (
+                                  <span key={t.id} className="meta-chip">
+                                    {t.courseTitle ? `${t.courseTitle}: ` : ''}
+                                    {t.title}
+                                  </span>
+                                ))}
+                              </div>
+                            )}
+                          </div>
+                          {nextLes && (
+                            <button
+                              type="button"
+                              className="ghost-button"
+                              onClick={() => handleSwapUpcoming(les, nextLes)}
+                              disabled={saving}
+                              title="Поменять содержимое местами со следующим занятием"
+                            >
+                              ⇄ Со следующим
+                            </button>
+                          )}
+                        </li>
+                      )
+                    })}
+                  </ul>
+                </section>
+              )}
             </div>
           )}
         </section>

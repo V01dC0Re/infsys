@@ -22,9 +22,17 @@ vi.mock('../api/client', () => ({
   reorderCourseLessons: vi.fn(),
   completeCourseLesson: vi.fn(),
   detachCourseLesson: vi.fn(),
+  distributeCourse: vi.fn(),
   addTemplateLessonsToCourse: vi.fn(),
   assignCourseLessonToClass: vi.fn(),
   pairCourseLessonsOnClass: vi.fn(),
+  swapLessons: vi.fn(),
+  syncCourseOrder: vi.fn(),
+  fetchMaterials: vi.fn(),
+  fetchCourseLessonMaterials: vi.fn(),
+  attachMaterialToCourseLesson: vi.fn(),
+  detachMaterialFromCourseLesson: vi.fn(),
+  getMaterialFileUrl: vi.fn((id) => `/api/v1/materials/${id}/file?download=true`),
 }))
 
 const api = await import('../api/client')
@@ -517,5 +525,60 @@ describe('StudentsPage: пройденный урок', () => {
     expect(
       screen.queryByRole('button', { name: 'Сбросить урок к шаблону' }),
     ).not.toBeInTheDocument()
+  })
+
+  it('блокирует преждевременную отметку прохождения для будущего запланированного занятия и распределяет свободные темы', async () => {
+    const futureAssigned = {
+      id: 9,
+      startAt: '2099-05-10T10:00:00.000Z',
+      endAt: '2099-05-10T11:00:00.000Z',
+      status: 'SCHEDULED',
+    }
+    api.fetchStudentCurriculum.mockResolvedValue({
+      courses: [
+        {
+          id: 10,
+          studentId: 1,
+          templateId: null,
+          title: 'Алгебра',
+          description: null,
+          titleOverridden: false,
+          descriptionOverridden: false,
+          lessons: [
+            lesson(100, { title: 'Будущий урок', assignedLesson: futureAssigned, lessonId: 9 }),
+            lesson(101, { title: 'Свободный урок' }),
+          ],
+          newTemplateLessons: [],
+        },
+      ],
+      upcomingLessons: [{ id: 12, startAt: '2099-05-12T10:00:00.000Z', endAt: '2099-05-12T11:00:00.000Z', status: 'SCHEDULED' }],
+    })
+    api.distributeCourse.mockResolvedValue({
+      id: 10,
+      studentId: 1,
+      templateId: null,
+      title: 'Алгебра',
+      description: null,
+      titleOverridden: false,
+      descriptionOverridden: false,
+      lessons: [
+        lesson(100, { title: 'Будущий урок', assignedLesson: futureAssigned, lessonId: 9 }),
+        lesson(101, {
+          title: 'Свободный урок',
+          lessonId: 12,
+          assignedLesson: { id: 12, startAt: '2099-05-12T10:00:00.000Z', endAt: '2099-05-12T11:00:00.000Z', status: 'SCHEDULED' },
+        }),
+      ],
+      newTemplateLessons: [],
+    })
+
+    renderPage('/students/1')
+    await screen.findByText('Будущий урок')
+
+    expect(screen.getByLabelText('Отметить урок Будущий урок пройденным')).toBeDisabled()
+    expect(screen.getByText(/запланировано/)).toBeInTheDocument()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Распределить по расписанию' }))
+    await waitFor(() => expect(api.distributeCourse).toHaveBeenCalledWith(10))
   })
 })

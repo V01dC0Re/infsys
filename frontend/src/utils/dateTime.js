@@ -71,3 +71,66 @@ export function getLocalDayRangeIso(dateStr) {
   const end = new Date(year, month - 1, day + 1, 0, 0, 0, 0)
   return { from: start.toISOString(), to: end.toISOString() }
 }
+
+export const WEEKDAYS = [
+  { value: 1, short: 'Пн', label: 'Понедельник' },
+  { value: 2, short: 'Вт', label: 'Вторник' },
+  { value: 3, short: 'Ср', label: 'Среда' },
+  { value: 4, short: 'Чт', label: 'Четверг' },
+  { value: 5, short: 'Пт', label: 'Пятница' },
+  { value: 6, short: 'Сб', label: 'Суббота' },
+  { value: 7, short: 'Вс', label: 'Воскресенье' },
+]
+
+export function isoDayOfWeekFromDateInput(dateStr) {
+  if (!dateStr) return 1
+  const [year, month, day] = dateStr.split('-').map(Number)
+  const date = new Date(year, month - 1, day)
+  if (Number.isNaN(date.getTime())) return 1
+  return ((date.getDay() + 6) % 7) + 1
+}
+
+export function getWeekdayLabel(dayOfWeek) {
+  return WEEKDAYS.find((item) => item.value === Number(dayOfWeek))?.label || ''
+}
+
+export function getWeekdayShort(dayOfWeek) {
+  return WEEKDAYS.find((item) => item.value === Number(dayOfWeek))?.short || ''
+}
+
+export function addDaysToDateInput(dateStr, days) {
+  const [year, month, day] = dateStr.split('-').map(Number)
+  const date = new Date(year, month - 1, day + days)
+  return toLocalDateInput(date)
+}
+
+export function formatShortDate(dateStr) {
+  if (!dateStr) return ''
+  const [year, month, day] = String(dateStr).split('-')
+  if (!year || !month || !day) return String(dateStr)
+  return `${day}.${month}.${year}`
+}
+
+export function formatBytes(bytes) {
+  const value = Number(bytes) || 0
+  if (value < 1024) return `${value} Б`
+  if (value < 1024 * 1024) return `${(value / 1024).toFixed(1)} КБ`
+  if (value < 1024 * 1024 * 1024) return `${(value / (1024 * 1024)).toFixed(1)} МБ`
+  return `${(value / (1024 * 1024 * 1024)).toFixed(2)} ГБ`
+}
+
+export function formatRecurrenceSummary(rule) {
+  const type = rule?.recurrenceType || 'WEEKLY'
+  const interval = Math.max(1, Number(rule?.intervalValue) || 1)
+  if (type === 'INTERVAL_DAYS') {
+    return interval === 1 ? 'Каждый день' : `Каждые ${interval} дн.`
+  }
+  if (type === 'MONTHLY') {
+    return interval === 1 ? 'Раз в месяц' : `Раз в ${interval} мес.`
+  }
+  const days = Array.isArray(rule?.daysOfWeek) && rule.daysOfWeek.length > 0
+    ? rule.daysOfWeek
+    : [rule?.dayOfWeek || 1]
+  const daysText = days.map((d) => getWeekdayShort(d)).filter(Boolean).join(', ')
+  return interval === 1 ? daysText : `${daysText} · раз в ${interval} нед.`
+}

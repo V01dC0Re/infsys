@@ -1,8 +1,29 @@
 const API = '/api/v1'
 
+async function parseErrorResponse(response) {
+  let message = `Ошибка ${response.status}`
+  let code = 'HTTP_ERROR'
+  try {
+    const body = await response.json()
+    if (body?.code) code = body.code
+    if (body?.message) message = body.message
+    if (body?.fieldErrors && Object.keys(body.fieldErrors).length > 0) {
+      const details = Object.values(body.fieldErrors).join('; ')
+      message = `${message}: ${details}`
+    }
+  } catch {
+    // тело не JSON — оставляем код ответа
+  }
+  const error = new Error(message)
+  error.status = response.status
+  error.code = code
+  return error
+}
+
 async function request(path, options = {}) {
   const headers = { Accept: 'application/json', ...(options.headers || {}) }
-  if (options.body && !headers['Content-Type']) {
+  const isFormData = typeof FormData !== 'undefined' && options.body instanceof FormData
+  if (options.body && !isFormData && !headers['Content-Type']) {
     headers['Content-Type'] = 'application/json'
   }
   const response = await fetch(`${API}${path}`, {
@@ -10,23 +31,7 @@ async function request(path, options = {}) {
     headers,
   })
   if (!response.ok) {
-    let message = `Ошибка ${response.status}`
-    let code = 'HTTP_ERROR'
-    try {
-      const body = await response.json()
-      if (body?.code) code = body.code
-      if (body?.message) message = body.message
-      if (body?.fieldErrors && Object.keys(body.fieldErrors).length > 0) {
-        const details = Object.values(body.fieldErrors).join('; ')
-        message = `${message}: ${details}`
-      }
-    } catch {
-      // тело не JSON — оставляем код ответа
-    }
-    const error = new Error(message)
-    error.status = response.status
-    error.code = code
-    throw error
+    throw await parseErrorResponse(response)
   }
   if (response.status === 204) {
     return null
@@ -55,10 +60,15 @@ export function fetchLessons({ from, to, includeCancelled = false }) {
   return request(`/lessons?${query}`)
 }
 
-export function createLesson({ studentId, startAt, endAt }) {
+export function createLesson({ studentId, startAt, endAt, courseId = null, fillUpcomingEmpty = false }) {
+  const payload = { studentId, startAt, endAt }
+  if (courseId != null) {
+    payload.courseId = courseId
+    payload.fillUpcomingEmpty = Boolean(fillUpcomingEmpty)
+  }
   return request('/lessons', {
     method: 'POST',
-    body: JSON.stringify({ studentId, startAt, endAt }),
+    body: JSON.stringify(payload),
   })
 }
 
@@ -80,6 +90,13 @@ export function completeLesson(id, { version }) {
   return request(`/lessons/${id}/complete`, {
     method: 'POST',
     body: JSON.stringify({ version }),
+  })
+}
+
+export function swapLessons(id, { targetLessonId, version = null, targetVersion = null }) {
+  return request(`/lessons/${id}/swap`, {
+    method: 'POST',
+    body: JSON.stringify({ targetLessonId, version, targetVersion }),
   })
 }
 
@@ -272,5 +289,180 @@ export function assignLessonTopics(lessonId, lessonIds) {
   return request(`/lessons/${lessonId}/topics`, {
     method: 'PUT',
     body: JSON.stringify({ lessonIds }),
+  })
+}
+
+export function syncCourseOrder(courseId) {
+  return request(`/courses/${courseId}/sync-order`, {
+    method: 'POST',
+  })
+}
+
+export function distributeCourse(courseId, { rebalance = false } = {}) {
+  const query = rebalance ? '?rebalance=true' : ''
+  return request(`/courses/${courseId}/distribute${query}`, {
+    method: 'POST',
+  })
+}
+
+// ---------- Регулярное расписание ----------
+
+export function fetchRecurringRules({ studentId } = {}) {
+  const suffix = studentId != null ? `?studentId=${encodeURIComponent(studentId)}` : ''
+  return request(`/recurring-rules${suffix}`)
+}
+
+export function createRecurringRule(payload) {
+  return request('/recurring-rules', {
+    method: 'POST',
+    body: JSON.stringify({
+      studentId: payload.studentId,
+      courseId: payload.courseId ?? null,
+      recurrenceType: payload.recurrenceType || 'WEEKLY',
+      intervalValue: payload.intervalValue || 1,
+      daysOfWeek: payload.daysOfWeek,
+      dayOfWeek: payload.dayOfWeek,
+      localTime: payload.localTime,
+      timezone: payload.timezone || undefined,
+      durationMinutes: payload.durationMinutes,
+      startsOn: payload.startsOn,
+      endsOn: payload.endsOn || null,
+    }),
+  })
+}
+
+export function createRecurringRulesBatch(rules) {
+  return request('/recurring-rules/batch', {
+    method: 'POST',
+    body: JSON.stringify({
+      rules: rules.map((payload) => ({
+        studentId: payload.studentId,
+        courseId: payload.courseId ?? null,
+        recurrenceType: payload.recurrenceType || 'WEEKLY',
+        intervalValue: payload.intervalValue || 1,
+        daysOfWeek: payload.daysOfWeek,
+        dayOfWeek: payload.dayOfWeek,
+        localTime: payload.localTime,
+        timezone: payload.timezone || undefined,
+        durationMinutes: payload.durationMinutes,
+        startsOn: payload.startsOn,
+        endsOn: payload.endsOn || null,
+      })),
+    }),
+  })
+}
+
+export function extendRecurringRule(ruleId) {
+  return request(`/recurring-rules/${ruleId}/extend`, {
+    method: 'POST',
+  })
+}
+
+export function deleteRecurringRule(ruleId, { cancelFuture = false } = {}) {
+  return request(`/recurring-rules/${ruleId}?cancelFuture=${Boolean(cancelFuture)}`, {
+    method: 'DELETE',
+  })
+}
+
+// ---------- Подготовка к занятиям ----------
+
+export function fetchPreparation(date) {
+  const suffix = date ? `?date=${encodeURIComponent(date)}` : ''
+  return request(`/preparation${suffix}`)
+}
+
+export function updateLessonPreparation(
+  lessonId,
+  { version, homeworkChecked, materialsReady, linksAttached, homeworkFormulated },
+) {
+  return request(`/preparation/lessons/${lessonId}`, {
+    method: 'PATCH',
+    body: JSON.stringify({
+      version,
+      homeworkChecked,
+      materialsReady,
+      linksAttached,
+      homeworkFormulated,
+    }),
+  })
+}
+
+// ---------- Материалы и квота ----------
+
+export function fetchMaterials() {
+  return request('/materials')
+}
+
+export function uploadMaterial({ file, lessonId = null, studentLessonId = null }) {
+  const formData = new FormData()
+  formData.append('file', file)
+  if (lessonId != null) {
+    formData.append('lessonId', String(lessonId))
+  }
+  if (studentLessonId != null) {
+    formData.append('studentLessonId', String(studentLessonId))
+  }
+  return request('/materials', {
+    method: 'POST',
+    body: formData,
+  })
+}
+
+export function deleteMaterial(materialId) {
+  return request(`/materials/${materialId}`, {
+    method: 'DELETE',
+  })
+}
+
+export function attachMaterialToLesson(materialId, lessonId) {
+  return request(`/materials/${materialId}/lessons/${lessonId}`, {
+    method: 'POST',
+  })
+}
+
+export function detachMaterialFromLesson(materialId, lessonId) {
+  return request(`/materials/${materialId}/lessons/${lessonId}`, {
+    method: 'DELETE',
+  })
+}
+
+export function fetchCourseLessonMaterials(studentLessonId) {
+  return request(`/course-lessons/${studentLessonId}/materials`)
+}
+
+export function attachMaterialToCourseLesson(materialId, studentLessonId) {
+  return request(`/materials/${materialId}/course-lessons/${studentLessonId}`, {
+    method: 'POST',
+  })
+}
+
+export function detachMaterialFromCourseLesson(materialId, studentLessonId) {
+  return request(`/materials/${materialId}/course-lessons/${studentLessonId}`, {
+    method: 'DELETE',
+  })
+}
+
+export function getMaterialFileUrl(materialId, download = false) {
+  return `${API}/materials/${materialId}/file${download ? '?download=true' : ''}`
+}
+
+export async function fetchMaterialBlob(materialId) {
+  const response = await fetch(getMaterialFileUrl(materialId, false))
+  if (!response.ok) {
+    throw await parseErrorResponse(response)
+  }
+  return response.blob()
+}
+
+// ---------- Рабочее место урока и доска ----------
+
+export function fetchLessonWorkspace(lessonId) {
+  return request(`/lessons/${lessonId}/workspace`)
+}
+
+export function saveLessonBoard(lessonId, { version, sceneData }) {
+  return request(`/lessons/${lessonId}/board`, {
+    method: 'PUT',
+    body: JSON.stringify({ version, sceneData }),
   })
 }

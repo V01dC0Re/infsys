@@ -56,6 +56,42 @@ const PATHS = {
       <path d="M9.5 19h5" />
     </>
   ),
+  board: (
+    <>
+      <rect x="3" y="4" width="18" height="13" rx="2" />
+      <path d="M8 21l4-4 4 4" />
+      <path d="M7.5 12.5l3.5-3.5 2.5 2.5 3-3.5" />
+    </>
+  ),
+  file: (
+    <>
+      <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" />
+      <path d="M14 3v5h5" />
+    </>
+  ),
+  upload: (
+    <>
+      <path d="M12 16V4" />
+      <path d="M7 9l5-5 5 5" />
+      <path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" />
+    </>
+  ),
+  repeat: (
+    <>
+      <path d="M17 2l4 4-4 4" />
+      <path d="M3 11V9a4 4 0 0 1 4-4h14" />
+      <path d="M7 22l-4-4 4-4" />
+      <path d="M21 13v2a4 4 0 0 1-4 4H3" />
+    </>
+  ),
+  swap: (
+    <>
+      <path d="M7 10l-4-4 4-4" />
+      <path d="M3 6h18" />
+      <path d="M17 14l4 4-4 4" />
+      <path d="M21 18H3" />
+    </>
+  ),
 }
 
 export default function Icon({ name, size = 16 }) {

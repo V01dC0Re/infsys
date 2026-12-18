@@ -32,6 +32,18 @@ export default function AppHeader({ subtitle, bufferMinutes, workDay }) {
           >
             Шаблоны курсов
           </NavLink>
+          <NavLink
+            to="/preparation"
+            className={({ isActive }) => (isActive ? 'nav-link nav-link-active' : 'nav-link')}
+          >
+            Подготовка
+          </NavLink>
+          <NavLink
+            to="/materials"
+            className={({ isActive }) => (isActive ? 'nav-link nav-link-active' : 'nav-link')}
+          >
+            Материалы
+          </NavLink>
         </nav>
       </div>
 
