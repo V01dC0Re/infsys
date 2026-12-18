@@ -17,13 +17,16 @@ GET /api/v1/schedule/slots?from=...&to=...&durationMinutes=60&excludeLessonId=12
 
 | Группа | Эндпоинты |
 | --- | --- |
-| Расписание | `GET /lessons`, `POST /lessons`, `POST /lessons/{id}/reschedule`, `/cancel`, `/complete`, `PUT /lessons/{id}/topics` |
+| Расписание | `GET /lessons`, `POST /lessons` (опц. `courseId`, `fillUpcomingEmpty`), `POST /lessons/{id}/reschedule`, `/cancel`, `/complete`, `/swap`, `PUT /lessons/{id}/topics` |
+| Повторяемость | `GET/POST /recurring-rules` (опц. `courseId`), `POST /recurring-rules/batch`, `POST /recurring-rules/{id}/extend`, `DELETE /recurring-rules/{id}?cancelFuture=` |
+| Подготовка | `GET /preparation?date=`, `PATCH /preparation/lessons/{lessonId}` |
 | Ученики | `GET/POST /students`, `GET/PUT/DELETE /students/{id}` |
 | Шаблоны курсов | `GET/POST /templates`, `GET/PUT/DELETE /templates/{id}`, уроки `/lessons`, `/lessons/order`, `/lessons/{id}/restore` (DELETE урока — архивация) |
-| Курсы учеников | `GET/POST /students/{id}/courses`, `PATCH/DELETE /courses/{id}`, `/courses/{id}/reset`, уроки курса `/lessons`, `/lessons/order`, `/lessons/{id}/complete`, `/reset`, `/detach`, `/assign`, `/pair`, `/lessons/from-template` |
+| Курсы учеников | `GET/POST /students/{id}/courses`, `PATCH/DELETE /courses/{id}`, `/courses/{id}/reset`, `/courses/{id}/sync-order`, `/courses/{id}/distribute`, уроки курса `/lessons`, `/lessons/order`, `/lessons/{id}/complete`, `/reset`, `/detach`, `/assign`, `/pair`, `/lessons/from-template` |
+| Материалы | `GET/POST /materials`, `GET /materials/{id}/file`, `DELETE /materials/{id}`, привязки `/materials/{id}/lessons/{lessonId}`, `/materials/{id}/course-lessons/{studentLessonId}`, `GET /course-lessons/{studentLessonId}/materials` |
+| Рабочее место и доска | `GET /lessons/{lessonId}/workspace`, `PUT /lessons/{lessonId}/board` |
 
-Что пока **не** реализовано: загрузка материалов, API сцены доски (есть только хранение),
-аутентификация (демо-режим с фиксированным преподавателем).
+Что пока **не** реализовано: аутентификация (демо-режим с фиксированным преподавателем).
 
 ## Структура
 
@@ -267,7 +270,4 @@ mvn -f backend/pom.xml test
 
 ## Что ещё не сделано
 
-- Аутентификация: `SecurityConfig` открыт, `refresh_sessions` пишется, но логики ротации нет.
-- API для материалов и сцены доски — есть только хранение (ученики, шаблоны и планы уже покрыты).
-- Создание/перенос урока — есть сущность и триггер, нет эндпоинтов.
-- Отмена урока — `LessonCancellation` готов, но не подключён к контроллеру.
+- Аутентификация: `SecurityConfig` открыт, `refresh_sessions` предусмотрена в схеме, но JWT-ротация пока не включена (демо-режим).

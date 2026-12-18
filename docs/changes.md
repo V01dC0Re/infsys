@@ -1,4 +1,77 @@
-# Подробное описание реализованных изменений (Этапы 1–4)
+# Подробное описание реализованных изменений (Этапы 1–7)
+
+Этап 7 устраняет ложное завершение тем на будущих занятиях, добавляет автоматическую
+хронологическую сортировку тем внутри курса, выбор курса и автозаполнение тем при создании
+разовых и регулярных занятий, а также поддержку нескольких графиков с разными курсами и
+периодичностью в одном правиле расписания.
+
+---
+
+## Этап 7: хронологический порядок курсов, привязка курсов при планировании и защита от преждевременного завершения
+
+### Миграция `V9__recurring_rule_course.sql`
+
+- В `recurring_rules` добавлена колонка `course_id` (`REFERENCES student_courses(id) ON DELETE SET NULL`),
+  благодаря чему регулярное правило может автоматически назначать следующие темы выбранного курса.
+
+### Backend (`StudentCourseService`, `LessonApplicationService`, `RecurringRuleService`)
+
+- **Защита пройденных тем (`LESSON_LOCKED`)**: запрещено переносить уже завершённую (`DONE`) тему
+  на другое будущее непроведённое занятие (`assignLessonToClass`, `assignClassTopics`).
+- **Хронологическая автоперестройка тем (`syncCourseOrderBySchedule`)**: при назначении тем на занятия,
+  снятии, переносе, отмене или обмене (`swap`) незавершённые (`PLANNED`) сегменты между
+  фиксированными `DONE`-разделителями автоматически выстраиваются в порядке времени привязанных занятий.
+- **Эндпоинты автораспределения и выравнивания**: добавлены `POST /api/v1/courses/{courseId}/sync-order`
+  и `POST /api/v1/courses/{courseId}/distribute?rebalance=`.
+- **Выбор курса при создании урока и регулярного графика**:
+  `POST /api/v1/lessons` принимает `courseId` и `fillUpcomingEmpty` (подставляет следующую свободную
+  тему в созданное занятие и последующие пустые занятия ученика);
+  `POST /api/v1/recurring-rules` и `POST /api/v1/recurring-rules/batch` принимают `courseId` для
+  каждого графика/дня и чередуют темы одного курса строго в календарном порядке по всем созданным правилам.
+
+### Frontend (`LessonCreateModal`, `StudentsPage`, `LessonDetailsModal`, `CalendarPage`)
+
+- В модалке создания урока (`LessonCreateModal.jsx`) добавлен выбор курса ученика и автопродолжения
+  для разовых занятий, а для регулярных — несколько независимых графиков повторения и выбор курса на график или день недели.
+- На странице ученика (`StudentsPage.jsx`) заблокирован чекбокс преждевременного завершения темы,
+  привязанной к будущему непроведённому занятию, бейдж занятия различает статусы (`запланировано` / `проведено` / `отменено`),
+  а также добавлены кнопки «Распределить по расписанию» и «Упорядочить по датам».
+- В `LessonDetailsModal.jsx` запрещено добавлять уже пройденные темы из других уроков на будущее
+  занятие, а досрочное нажатие «Проведено» требует явного подтверждения.
+
+---
+
+## Этап 6: гибкое повторение, кросс-курсовые занятия и обмен (swap)
+
+### Миграция `V8__flexible_recurrence_and_cross_course_lessons.sql`
+
+- В `recurring_rules` добавлены `recurrence_type` (`WEEKLY`, `INTERVAL_DAYS`, `MONTHLY`),
+  `interval_value` и `days_of_week` (список дней недели, совместимый с `day_of_week` и `db/seed.sql`).
+- В `student_lessons` ослаблено ограничение `lesson_position >= 0` (снят лимит в 2 урока на занятие),
+  а PL/pgSQL-функция `cancel_lesson_and_reassign` переносит на последующие занятия все незавершённые
+  темы ученика независимо от того, к каким его курсам они относятся.
+
+### Backend и Frontend
+
+- **Гибкое расписание**: `RecurringRuleService` поддерживает `WEEKLY` по нескольким дням
+  (например, Пн и Ср, раз в 1/2/N недель), `INTERVAL_DAYS` и `MONTHLY`, плюс пакетное создание
+  `POST /api/v1/recurring-rules/batch` для случаев, когда у ученика разное время или длительность в разные дни недели.
+- **Google-подобное выделение в календаре**: в `CalendarPage.jsx` включено выделение мышью
+  (`selectable`, `selectMirror`, шаг `15 мин`, фоновый рендер свободных окон `display: 'background'`),
+  сразу подставляющее время начала и длительность в `LessonCreateModal.jsx`.
+- **Темы разных курсов и обмен занятий**: в `StudentCourseService` снят запрет `COURSE_MISMATCH`,
+  в `LessonTopicSummary` и API добавлен контекст курса (`courseId`, `courseTitle`).
+  В `LessonSwapService` / `LessonSwapController` добавлен `POST /api/v1/lessons/{lessonId}/swap` —
+  время занятий остаётся на своих местах, а привязанные уроки курсов (вместе с их материалами),
+  прямые материалы занятия, чек-лист подготовки и сцена доски атомарно меняются местами.
+  В UI обмен доступен изtoolbar календаря («Поменять местами»), модалки занятия и карточки ученика.
+
+---
+
+Этап 5 достраивает оставшиеся продуктовые модули без включения аутентификации
+(демо-режим `TutorContext` / `permitAll()` сохранён): регулярное расписание,
+дашборд подготовки к урокам, библиотеку материалов с дисковой квотой и рабочее
+место урока со встроенной доской Excalidraw.
 
 Этапы 1 и 2: поверх базового скелета и экрана подбора окон (`SlotFinder`) реализован полный
 жизненный цикл урока, управление профилями учеников, библиотека мастер-шаблонов курсов
@@ -6,8 +79,57 @@
 
 Этап 3 заменяет учебные планы моделью курса ученика из `docs/course-inheritance.md`:
 структура копируется из шаблона один раз, контент наследуется до прохождения.
-Разделы 1–4 ниже описывают состояние на конец этапа 2 и служат историей решений;
-актуальные имена таблиц и классов — в разделах «Этап 4», «Этап 3» и в `backend-guide.md`.
+Разделы ниже описывают историю решений; актуальная карта backend — в `backend-guide.md`.
+
+---
+
+## Этап 5: регулярное расписание, подготовка к уроку, материалы и доска
+
+Поверх существующей схемы `V1–V7` (без новых миграций) реализованы три функциональных контура.
+
+### 1. Регулярное расписание (`schedule`)
+
+- **`RecurringRuleService` и `RecurringRuleController`** (`/api/v1/recurring-rules`):
+  - `GET /recurring-rules?studentId=` — список активных правил (всех или по ученику);
+  - `POST /recurring-rules` — создание еженедельного правила с проверкой буфера/пересечений
+    и немедленной генерацией экземпляров на горизонт 90 дней (`app.recurring-horizon-days`);
+  - `POST /recurring-rules/{id}/extend` — догенерация недостающих будущих уроков;
+  - `DELETE /recurring-rules/{id}?cancelFuture=` — удаление правила (при `cancelFuture=true`
+    отменяет будущие незавершённые уроки через `LessonCancellation`).
+- **`RecurringHorizonScheduler`** (`@EnableScheduling`) раз в 6 часов продлевает активные правила.
+- На фронтенде в `LessonCreateModal.jsx` появился переключатель «Разовое занятие / Повторять еженедельно»,
+  а в сайдбаре `CalendarPage.jsx` — список правил с кнопками продления и удаления.
+
+### 2. Ежедневная подготовка к урокам (`preparation`)
+
+- **`PreparationService` и `PreparationController`** (`/api/v1/preparation`):
+  - `GET /preparation?date=YYYY-MM-DD` — активные уроки выбранного дня (`SCHEDULED`/`RESCHEDULED`),
+    привязанные темы, 4 флага готовности (`homeworkChecked`, `materialsReady`,
+    `linksAttached`, `homeworkFormulated`) и сводный процент готовности;
+  - `PATCH /preparation/lessons/{lessonId}` — обновление чек-листа под `TutorLock` с проверкой `version`.
+- В интерфейсе добавлена страница `PreparationPage.jsx` (`/preparation`) с быстрым выбором
+  «Сегодня / Завтра», прогресс-баром готовности и чек-боксами по каждому занятию.
+
+### 3. Материалы, квота и рабочее место с доской (`materials`, `workspace`)
+
+- **`MaterialService` и `MaterialController`**:
+  - Загрузка (`POST /materials`, лимит файла 50 МБ), квота на преподавателя 1 ГБ
+    (`app.materials.quota-bytes`, `409 QUOTA_EXCEEDED`), двухфазная запись `PENDING → READY`,
+    очистка незавершённых артефактов при старте (`MaterialCleanupRunner`);
+  - Безопасная отдача (`GET /materials/{id}/file?download=`): `inline` только для белого списка
+    (`application/pdf`, `image/jpeg`, `image/png`, `text/plain`, `text/markdown`), остальные типы —
+    строго `attachment` (`application/octet-stream`);
+  - Прикрепление к урокам расписания (`/materials/{id}/lessons/{lessonId}`) и урокам курса
+    (`/materials/{id}/course-lessons/{studentLessonId}`, `GET /course-lessons/{studentLessonId}/materials`).
+- **`WorkspaceService` и `WorkspaceController`**:
+  - `GET /lessons/{lessonId}/workspace` — агрегат занятия, чек-листа, тем, объединённого
+    списка материалов (с пометкой источника `LESSON` / `COURSE_LESSON`) и сцены доски;
+  - `PUT /lessons/{lessonId}/board` — сохранение JSONB-сцены (`board_scenes`) с оптимистичной
+    блокировкой `version` (`409 VERSION_CONFLICT`).
+- Во фронтенде добавлены `MaterialsPage.jsx` (`/materials`), модалка предпросмотра
+  `MaterialPreviewModal.jsx`, прикрепление материалов к урокам курса (`CourseLessonMaterials.jsx`
+  на `StudentsPage.jsx`) и рабочее место `LessonWorkspacePage.jsx` (`/lessons/:lessonId`)
+  со встроенной доской `@excalidraw/excalidraw`.
 
 ---
 

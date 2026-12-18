@@ -18,6 +18,9 @@ frontend/dist/
 # Локальные логи run.sh
 .run/
 
+# Локальное хранилище загруженных материалов
+.data/
+
 # IDE / OS
 .idea/
 .vscode/
