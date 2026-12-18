@@ -25,7 +25,9 @@ import com.infsys.students.application.StudentService;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -46,7 +48,7 @@ import java.util.stream.Collectors;
 @Service
 public class StudentCourseService {
     private static final int REORDER_OFFSET = 1_000_000;
-    private static final int MAX_LESSONS_PER_CLASS = 2;
+    private static final int MAX_LESSONS_PER_CLASS = 10;
 
     private final StudentCourseRepository courses;
     private final StudentLessonRepository courseLessons;
@@ -474,6 +476,7 @@ public class StudentCourseService {
             if (oldClassId != null) {
                 compactClassAssignments(oldClassId);
             }
+            syncCourseOrderBySchedule(tutorId, courseId);
             return buildCourseView(tutorId, course);
         }
 
@@ -482,16 +485,19 @@ public class StudentCourseService {
         if (brief.studentId() != course.getStudentId()) {
             throw new ConflictException("STUDENT_MISMATCH", "Нельзя назначить урок курса на занятие другого ученика");
         }
+        if (lesson.isDone() && !Objects.equals(lesson.getLessonId(), classId)
+                && brief.status() != LessonStatus.COMPLETED && brief.endAt().isAfter(Instant.now())) {
+            throw new ConflictException("LESSON_LOCKED",
+                    "Нельзя перенести уже пройденный урок курса на будущее занятие");
+        }
 
         var currentOnClass = courseLessons.findByLessonIdOrderByLessonPosition(classId);
         if (currentOnClass.stream().anyMatch(existing -> Objects.equals(existing.getId(), lessonId))) {
             return buildCourseView(tutorId, course);
         }
-        if (currentOnClass.stream().anyMatch(existing -> existing.getCourseId() != courseId)) {
-            throw new ConflictException("COURSE_MISMATCH", "На это занятие уже назначен урок из другого курса");
-        }
         if (currentOnClass.size() >= MAX_LESSONS_PER_CLASS) {
-            throw new ConflictException("LESSON_FULL", "На одно занятие нельзя назначить больше двух уроков");
+            throw new ConflictException("LESSON_FULL",
+                    "На одно занятие нельзя назначить больше " + MAX_LESSONS_PER_CLASS + " уроков");
         }
 
         var oldClassId = lesson.getLessonId();
@@ -500,6 +506,7 @@ public class StudentCourseService {
         if (oldClassId != null && !oldClassId.equals(classId)) {
             compactClassAssignments(oldClassId);
         }
+        syncCourseOrderBySchedule(tutorId, courseId);
         return buildCourseView(tutorId, course);
     }
 
@@ -527,7 +534,7 @@ public class StudentCourseService {
         return buildCourseView(tutorId, course);
     }
 
-    /** Полная замена состава уроков на занятии (не более двух). */
+    /** Полная замена состава уроков на занятии (допускаются темы разных курсов того же ученика). */
     @Transactional
     public List<LessonTopicSummary> assignClassTopics(long tutorId, long classId, List<Long> orderedLessonIds) {
         tutorLock.lock(tutorId);
@@ -536,7 +543,8 @@ public class StudentCourseService {
 
         var requestedIds = orderedLessonIds == null ? List.<Long>of() : orderedLessonIds;
         if (requestedIds.size() > MAX_LESSONS_PER_CLASS) {
-            throw new IllegalArgumentException("На одно занятие можно назначить максимум 2 урока");
+            throw new IllegalArgumentException(
+                    "На одно занятие можно назначить максимум " + MAX_LESSONS_PER_CLASS + " уроков");
         }
         if (new HashSet<>(requestedIds).size() != requestedIds.size()) {
             throw new IllegalArgumentException("Нельзя назначить один и тот же урок на занятие дважды");
@@ -554,17 +562,24 @@ public class StudentCourseService {
                 selected.add(lesson);
             }
             var courseIds = selected.stream().map(StudentLesson::getCourseId).distinct().toList();
-            if (courseIds.size() > 1) {
-                throw new ConflictException("COURSE_MISMATCH", "Все уроки одного занятия должны относиться к одному курсу");
-            }
-            var course = requireOwnedCourse(tutorId, courseIds.get(0));
-            if (course.getStudentId() != brief.studentId()) {
-                throw new ConflictException("STUDENT_MISMATCH",
-                        "Можно назначать только уроки курса этого ученика");
+            for (var courseId : courseIds) {
+                var course = requireOwnedCourse(tutorId, courseId);
+                if (course.getStudentId() != brief.studentId()) {
+                    throw new ConflictException("STUDENT_MISMATCH",
+                            "Можно назначать только уроки курсов этого ученика");
+                }
+                for (var item : selected) {
+                    if (item.isDone() && !Objects.equals(item.getLessonId(), classId)
+                            && brief.status() != LessonStatus.COMPLETED && brief.endAt().isAfter(Instant.now())) {
+                        throw new ConflictException("LESSON_LOCKED",
+                                "Нельзя перенести уже пройденный урок курса на будущее занятие");
+                    }
+                }
             }
         }
 
         var displacedClasses = new HashSet<Long>();
+        var touchedCourses = new HashSet<Long>();
         var currentOnClass = courseLessons.findByLessonIdOrderByLessonPosition(classId);
         // Полная замена состава — тоже способ снять урок с занятия, поэтому
         // пройденный урок обязан остаться в списке.
@@ -573,6 +588,7 @@ public class StudentCourseService {
             if (existing.isDone() && !requestedSet.contains(existing.getId())) {
                 throw new ConflictException("LESSON_LOCKED", "Пройденный урок нельзя снять с занятия");
             }
+            touchedCourses.add(existing.getCourseId());
         }
         for (var existing : currentOnClass) {
             existing.unassignFromLesson();
@@ -582,6 +598,7 @@ public class StudentCourseService {
         }
 
         for (var lesson : selected) {
+            touchedCourses.add(lesson.getCourseId());
             if (lesson.getLessonId() != null && lesson.getLessonId() != classId) {
                 displacedClasses.add(lesson.getLessonId());
             }
@@ -595,14 +612,221 @@ public class StudentCourseService {
         for (var displaced : displacedClasses) {
             compactClassAssignments(displaced);
         }
+        for (var touchedCourseId : touchedCourses) {
+            syncCourseOrderBySchedule(tutorId, touchedCourseId);
+        }
 
-        return selected.stream().map(this::toTopicSummary).toList();
+        var titlesByCourseId = loadCourseTitles(selected);
+        return selected.stream()
+                .map(lesson -> toTopicSummary(lesson, titlesByCourseId.get(lesson.getCourseId())))
+                .toList();
+    }
+
+    /**
+     * Перестраивает незавершённые уроки курса в хронологическом порядке привязанных занятий
+     * (неназначенные остаются следом внутри своего сегмента; пройденные позиции не сдвигаются).
+     */
+    @Transactional
+    public void syncCourseOrderBySchedule(long tutorId, long courseId) {
+        var current = courseLessons.findByCourseIdOrderByPosition(courseId);
+        if (current.size() <= 1) {
+            return;
+        }
+        var classIds = current.stream()
+                .map(StudentLesson::getLessonId)
+                .filter(Objects::nonNull)
+                .distinct()
+                .toList();
+        if (classIds.isEmpty()) {
+            return;
+        }
+        var classBriefs = lessonQueryService.findMapByIds(tutorId, classIds);
+
+        var ordered = new ArrayList<StudentLesson>(current.size());
+        int idx = 0;
+        while (idx < current.size()) {
+            var item = current.get(idx);
+            if (item.isDone()) {
+                ordered.add(item);
+                idx++;
+                continue;
+            }
+            int end = idx;
+            while (end < current.size() && !current.get(end).isDone()) {
+                end++;
+            }
+            var segment = new ArrayList<StudentLesson>(current.subList(idx, end));
+            segment.sort(Comparator
+                    .comparingInt((StudentLesson l) -> lookup(classBriefs, l.getLessonId()) != null ? 0 : 1)
+                    .thenComparing(l -> {
+                        var brief = lookup(classBriefs, l.getLessonId());
+                        return brief != null ? brief.startAt() : Instant.MAX;
+                    })
+                    .thenComparingInt(l -> l.getLessonId() != null ? l.getLessonPosition() : 0)
+                    .thenComparingInt(StudentLesson::getPosition));
+            ordered.addAll(segment);
+            idx = end;
+        }
+
+        boolean changed = false;
+        for (int i = 0; i < current.size(); i++) {
+            if (!Objects.equals(current.get(i).getId(), ordered.get(i).getId())) {
+                changed = true;
+                break;
+            }
+        }
+        if (!changed) {
+            return;
+        }
+        for (int i = 0; i < ordered.size(); i++) {
+            ordered.get(i).setPosition(REORDER_OFFSET + i);
+        }
+        courseLessons.saveAllAndFlush(ordered);
+        for (int i = 0; i < ordered.size(); i++) {
+            ordered.get(i).setPosition(i);
+        }
+        courseLessons.saveAllAndFlush(ordered);
+    }
+
+    @Transactional
+    public void syncStudentCourses(long tutorId, long studentId) {
+        for (var course : courses.findByStudentIdOrderById(studentId)) {
+            syncCourseOrderBySchedule(tutorId, course.getId());
+        }
+    }
+
+    @Transactional
+    public StudentCourseView rebalanceCourseOrder(long tutorId, long courseId) {
+        tutorLock.lock(tutorId);
+        var course = requireOwnedCourse(tutorId, courseId);
+        syncCourseOrderBySchedule(tutorId, courseId);
+        return buildCourseView(tutorId, course);
+    }
+
+    @Transactional
+    public StudentCourseView distributeCourseToUpcoming(long tutorId, long courseId, boolean rebalanceAllPlanned) {
+        tutorLock.lock(tutorId);
+        var course = requireOwnedCourse(tutorId, courseId);
+        var upcoming = lessonQueryService.findUpcomingForStudent(tutorId, course.getStudentId());
+        if (upcoming.isEmpty()) {
+            return buildCourseView(tutorId, course);
+        }
+        var upcomingIds = upcoming.stream().map(LessonBrief::id).toList();
+        var existingByClass = courseLessons.findByLessonIdInOrderByLessonIdAscLessonPositionAsc(upcomingIds).stream()
+                .collect(Collectors.groupingBy(StudentLesson::getLessonId));
+
+        if (rebalanceAllPlanned) {
+            var toUnassign = new ArrayList<StudentLesson>();
+            for (var brief : upcoming) {
+                var assigned = existingByClass.getOrDefault(brief.id(), List.of());
+                boolean hasForeignOrDone = assigned.stream()
+                        .anyMatch(l -> l.isDone() || l.getCourseId() != courseId);
+                if (!hasForeignOrDone) {
+                    for (var l : assigned) {
+                        l.unassignFromLesson();
+                        toUnassign.add(l);
+                    }
+                }
+            }
+            if (!toUnassign.isEmpty()) {
+                courseLessons.saveAllAndFlush(toUnassign);
+            }
+        }
+
+        // Перечитываем после возможного снятия и распределяем на пустые будущие занятия по порядку
+        var refreshedAssigned = courseLessons.findByLessonIdInOrderByLessonIdAscLessonPositionAsc(upcomingIds).stream()
+                .collect(Collectors.groupingBy(StudentLesson::getLessonId));
+        var emptyUpcomingIds = upcoming.stream()
+                .filter(brief -> refreshedAssigned.getOrDefault(brief.id(), List.of()).isEmpty())
+                .map(LessonBrief::id)
+                .toList();
+
+        autoAssignCourseLessons(tutorId, course.getStudentId(), courseId, emptyUpcomingIds);
+        return buildCourseView(tutorId, course);
+    }
+
+    /**
+     * Назначает свободные незавершённые уроки курса по очереди на хронологический список занятий.
+     */
+    @Transactional
+    public int autoAssignCourseLessons(long tutorId,
+                                       long studentId,
+                                       long courseId,
+                                       List<Long> orderedClassIds) {
+        if (orderedClassIds == null || orderedClassIds.isEmpty()) {
+            return 0;
+        }
+        var course = requireOwnedCourseForStudent(tutorId, studentId, courseId);
+        var freeTopics = courseLessons.findByCourseIdOrderByPosition(course.getId()).stream()
+                .filter(l -> !l.isDone() && l.getLessonId() == null)
+                .toList();
+        if (freeTopics.isEmpty()) {
+            return 0;
+        }
+
+        var existingCounts = new LinkedHashMap<Long, Integer>();
+        for (var assigned : courseLessons.findByLessonIdInOrderByLessonIdAscLessonPositionAsc(orderedClassIds)) {
+            if (assigned.getLessonId() != null) {
+                existingCounts.merge(assigned.getLessonId(), 1, Integer::sum);
+            }
+        }
+
+        int topicCursor = 0;
+        int assignedCount = 0;
+        var toSave = new ArrayList<StudentLesson>();
+        var briefsById = lessonQueryService.findMapByIds(tutorId, orderedClassIds);
+        for (var classId : orderedClassIds) {
+            if (topicCursor >= freeTopics.size()) {
+                break;
+            }
+            var brief = briefsById.get(classId);
+            if (brief == null || brief.studentId() != studentId
+                    || brief.status() == LessonStatus.COMPLETED || brief.status() == LessonStatus.CANCELLED) {
+                continue;
+            }
+            int currentCount = existingCounts.getOrDefault(classId, 0);
+            if (currentCount >= MAX_LESSONS_PER_CLASS) {
+                continue;
+            }
+            var topic = freeTopics.get(topicCursor++);
+            topic.assignToLesson(classId, (short) currentCount);
+            existingCounts.put(classId, currentCount + 1);
+            toSave.add(topic);
+            assignedCount++;
+        }
+
+        if (!toSave.isEmpty()) {
+            courseLessons.saveAllAndFlush(toSave);
+            syncCourseOrderBySchedule(tutorId, courseId);
+        }
+        return assignedCount;
+    }
+
+    @Transactional(readOnly = true)
+    public StudentCourse requireOwnedCourseForStudent(long tutorId, long studentId, long courseId) {
+        var course = requireOwnedCourse(tutorId, courseId);
+        if (course.getStudentId() != studentId) {
+            throw new ConflictException("STUDENT_MISMATCH",
+                    "Выбранный курс принадлежит другому ученику");
+        }
+        return course;
+    }
+
+    @Transactional(readOnly = true)
+    public Map<Long, String> resolveCourseTitles(Collection<Long> courseIds) {
+        if (courseIds == null || courseIds.isEmpty()) {
+            return Map.of();
+        }
+        var loadedCourses = courses.findAllById(courseIds);
+        return resolveCourseTitlesFromEntities(loadedCourses);
     }
 
     @Transactional(readOnly = true)
     public List<LessonTopicSummary> findTopicsForClass(long classId) {
-        return courseLessons.findByLessonIdOrderByLessonPosition(classId).stream()
-                .map(this::toTopicSummary)
+        var assigned = courseLessons.findByLessonIdOrderByLessonPosition(classId);
+        var titlesByCourseId = loadCourseTitles(assigned);
+        return assigned.stream()
+                .map(lesson -> toTopicSummary(lesson, titlesByCourseId.get(lesson.getCourseId())))
                 .toList();
     }
 
@@ -611,20 +835,59 @@ public class StudentCourseService {
         if (classIds.isEmpty()) {
             return Map.of();
         }
+        var assigned = courseLessons.findByLessonIdInOrderByLessonIdAscLessonPositionAsc(classIds);
+        var titlesByCourseId = loadCourseTitles(assigned);
         var grouped = new LinkedHashMap<Long, List<LessonTopicSummary>>();
-        for (var lesson : courseLessons.findByLessonIdInOrderByLessonIdAscLessonPositionAsc(classIds)) {
+        for (var lesson : assigned) {
             if (lesson.getLessonId() == null) {
                 continue;
             }
             grouped.computeIfAbsent(lesson.getLessonId(), ignored -> new ArrayList<>())
-                    .add(toTopicSummary(lesson));
+                    .add(toTopicSummary(lesson, titlesByCourseId.get(lesson.getCourseId())));
         }
         return grouped;
     }
 
-    private LessonTopicSummary toTopicSummary(StudentLesson lesson) {
+    private Map<Long, String> loadCourseTitles(List<StudentLesson> lessons) {
+        if (lessons.isEmpty()) {
+            return Map.of();
+        }
+        var courseIds = lessons.stream().map(StudentLesson::getCourseId).distinct().toList();
+        return resolveCourseTitlesFromEntities(courses.findAllById(courseIds));
+    }
+
+    private Map<Long, String> resolveCourseTitlesFromEntities(List<StudentCourse> loadedCourses) {
+        if (loadedCourses.isEmpty()) {
+            return Map.of();
+        }
+        var templateIds = loadedCourses.stream()
+                .map(StudentCourse::getTemplateId)
+                .filter(Objects::nonNull)
+                .distinct()
+                .toList();
+        var templatesById = templateIds.isEmpty()
+                ? Map.<Long, CourseTemplate>of()
+                : templates.findAllById(templateIds).stream()
+                        .collect(Collectors.toMap(CourseTemplate::getId, Function.identity()));
+        var titles = new LinkedHashMap<Long, String>();
+        for (var course : loadedCourses) {
+            String title = course.getOverrideTitle();
+            if (title == null && course.getTemplateId() != null) {
+                var tpl = templatesById.get(course.getTemplateId());
+                if (tpl != null) {
+                    title = tpl.getTitle();
+                }
+            }
+            titles.put(course.getId(), title != null ? title : "");
+        }
+        return titles;
+    }
+
+    private LessonTopicSummary toTopicSummary(StudentLesson lesson, String courseTitle) {
         return new LessonTopicSummary(
                 lesson.getId(),
+                lesson.getCourseId(),
+                courseTitle,
                 resolveContent(lesson).title(),
                 lesson.getPosition(),
                 lesson.getLessonPosition(),
@@ -717,6 +980,13 @@ public class StudentCourseService {
             throw new ConflictException("INVALID_STATUS_TRANSITION",
                     "Уроки можно назначать только на запланированное или перенесённое занятие");
         }
+    }
+
+    @Transactional(readOnly = true)
+    public void requireOwnedCourseLesson(long tutorId, long studentLessonId) {
+        var lesson = courseLessons.findById(studentLessonId)
+                .orElseThrow(() -> new ResourceNotFoundException("Урок курса не найден: " + studentLessonId));
+        requireOwnedCourse(tutorId, lesson.getCourseId());
     }
 
     private StudentCourse requireOwnedCourse(long tutorId, long courseId) {

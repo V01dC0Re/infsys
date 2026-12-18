@@ -13,11 +13,15 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 
 @Service
 public class LessonApplicationService {
+    private static final List<LessonStatus> ACTIVE_STATUSES =
+            List.of(LessonStatus.SCHEDULED, LessonStatus.RESCHEDULED);
+
     private final ScheduleService scheduleService;
     private final LessonRepository lessons;
     private final LessonCancellation lessonCancellation;
@@ -60,12 +64,48 @@ public class LessonApplicationService {
 
     @Transactional
     public LessonView createLesson(long tutorId, long studentId, Instant startAt, Instant endAt) {
+        return createLesson(tutorId, studentId, startAt, endAt, null, false);
+    }
+
+    @Transactional
+    public LessonView createLesson(long tutorId,
+                                   long studentId,
+                                   Instant startAt,
+                                   Instant endAt,
+                                   Long courseId,
+                                   boolean fillUpcomingEmpty) {
         scheduleService.validateInterval(startAt, endAt);
         var tutor = scheduleService.lockTutor(tutorId);
         var student = studentService.requireOwned(tutorId, studentId);
+        if (courseId != null) {
+            courseService.requireOwnedCourseForStudent(tutorId, studentId, courseId);
+        }
         scheduleService.ensureSlotAvailable(tutorId, tutor.getBufferMinutes(), startAt, endAt, null);
 
         var saved = lessons.saveAndFlush(new Lesson(tutorId, studentId, startAt, endAt));
+        if (courseId != null) {
+            var targetIds = new ArrayList<Long>();
+            targetIds.add(saved.getId());
+            if (fillUpcomingEmpty) {
+                var upcoming = lessons.findUpcomingStudentLessons(
+                                tutorId, studentId, ACTIVE_STATUSES, saved.getStartAt())
+                        .stream()
+                        .filter(l -> !Objects.equals(l.getId(), saved.getId())
+                                && l.getStartAt().isAfter(saved.getStartAt()))
+                        .map(Lesson::getId)
+                        .toList();
+                if (!upcoming.isEmpty()) {
+                    var assignedMap = courseService.findTopicsByClassIds(upcoming);
+                    for (var upcomingId : upcoming) {
+                        if (assignedMap.getOrDefault(upcomingId, List.of()).isEmpty()) {
+                            targetIds.add(upcomingId);
+                        }
+                    }
+                }
+            }
+            courseService.autoAssignCourseLessons(tutorId, studentId, courseId, targetIds);
+            return buildDetailedView(tutorId, saved);
+        }
         return toView(saved, student.displayName(), List.of());
     }
 
@@ -92,6 +132,7 @@ public class LessonApplicationService {
         lesson.setStatus(LessonStatus.RESCHEDULED);
 
         var saved = lessons.saveAndFlush(lesson);
+        courseService.syncStudentCourses(tutorId, saved.getStudentId());
         return buildDetailedView(tutorId, saved);
     }
 
@@ -110,6 +151,7 @@ public class LessonApplicationService {
 
         lessonCancellation.cancelAndReassign(tutorId, lessonId);
         var updated = requireOwnedLesson(tutorId, lessonId);
+        courseService.syncStudentCourses(tutorId, updated.getStudentId());
         return buildDetailedView(tutorId, updated);
     }
 
@@ -130,6 +172,11 @@ public class LessonApplicationService {
         lesson.setStatus(LessonStatus.COMPLETED);
         var saved = lessons.saveAndFlush(lesson);
         return buildDetailedView(tutorId, saved);
+    }
+
+    @Transactional(readOnly = true)
+    public LessonView getLessonView(long tutorId, long lessonId) {
+        return buildDetailedView(tutorId, requireOwnedLesson(tutorId, lessonId));
     }
 
     private Lesson requireOwnedLesson(long tutorId, long lessonId) {

@@ -53,7 +53,8 @@ public class LessonSummaryQueryService {
                 lesson.getStudentId(),
                 lesson.getStartAt(),
                 lesson.getEndAt(),
-                lesson.getStatus());
+                lesson.getStatus(),
+                lesson.getVersion() != null ? lesson.getVersion() : 0);
     }
 
     public record LessonBrief(
@@ -61,6 +62,10 @@ public class LessonSummaryQueryService {
             long studentId,
             Instant startAt,
             Instant endAt,
-            LessonStatus status) {
+            LessonStatus status,
+            int version) {
+        public LessonBrief(long id, long studentId, Instant startAt, Instant endAt, LessonStatus status) {
+            this(id, studentId, startAt, endAt, status, 0);
+        }
     }
 }

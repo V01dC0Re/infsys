@@ -49,7 +49,7 @@ public class ScheduleService {
         }
     }
 
-    @Transactional(readOnly = true)
+    @Transactional(readOnly = true, noRollbackFor = ConflictException.class)
     public void ensureSlotAvailable(long tutorId,
                                     int bufferMinutes,
                                     Instant startAt,

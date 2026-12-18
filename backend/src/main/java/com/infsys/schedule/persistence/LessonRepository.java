@@ -16,6 +16,12 @@ public interface LessonRepository extends JpaRepository<Lesson, Long> {
     List<Lesson> findByTutorIdAndIdIn(long tutorId, Collection<Long> ids);
     boolean existsByRecurringRuleIdAndSourceInstanceDate(long recurringRuleId, LocalDate sourceInstanceDate);
 
+    List<Lesson> findByTutorIdAndRecurringRuleIdAndStatusInAndStartAtAfterOrderByStartAtAsc(
+            long tutorId, long recurringRuleId, Collection<LessonStatus> statuses, Instant after);
+
+    List<Lesson> findByTutorIdAndStatusInAndEndAtAfterOrderByStartAtAsc(
+            long tutorId, Collection<LessonStatus> statuses, Instant after);
+
     @Query("""
             select lesson from Lesson lesson
             where lesson.tutorId = :tutorId and lesson.startAt < :to and lesson.endAt > :from

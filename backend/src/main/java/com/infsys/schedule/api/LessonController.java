@@ -51,11 +51,19 @@ public class LessonController {
     @PostMapping
     public ResponseEntity<LessonDto> create(@Valid @RequestBody CreateLessonRequest request) {
         var tutorId = tutorContext.tutorId();
-        var created = service.createLesson(
-                tutorId,
-                request.studentId(),
-                request.startAt().toInstant(),
-                request.endAt().toInstant());
+        var created = request.courseId() != null
+                ? service.createLesson(
+                        tutorId,
+                        request.studentId(),
+                        request.startAt().toInstant(),
+                        request.endAt().toInstant(),
+                        request.courseId(),
+                        Boolean.TRUE.equals(request.fillUpcomingEmpty()))
+                : service.createLesson(
+                        tutorId,
+                        request.studentId(),
+                        request.startAt().toInstant(),
+                        request.endAt().toInstant());
         return ResponseEntity.status(HttpStatus.CREATED).body(toDto(created));
     }
 
@@ -101,7 +109,14 @@ public class LessonController {
     }
 
     private static TopicDto toTopicDto(LessonTopicSummary topic) {
-        return new TopicDto(topic.id(), topic.title(), topic.position(), topic.lessonPosition(), topic.completed());
+        return new TopicDto(
+                topic.id(),
+                topic.courseId(),
+                topic.courseTitle(),
+                topic.title(),
+                topic.position(),
+                topic.lessonPosition(),
+                topic.completed());
     }
 
     public record CalendarResponse(long tutorId, String timeZone, int bufferMinutes, List<LessonDto> lessons) {
@@ -120,13 +135,22 @@ public class LessonController {
             List<TopicDto> topics) {
     }
 
-    public record TopicDto(long id, String title, int position, short lessonPosition, boolean completed) {
+    public record TopicDto(
+            long id,
+            Long courseId,
+            String courseTitle,
+            String title,
+            int position,
+            short lessonPosition,
+            boolean completed) {
     }
 
     public record CreateLessonRequest(
             @NotNull(message = "Выберите ученика") Long studentId,
             @NotNull(message = "Укажите время начала") OffsetDateTime startAt,
-            @NotNull(message = "Укажите время окончания") OffsetDateTime endAt) {
+            @NotNull(message = "Укажите время окончания") OffsetDateTime endAt,
+            Long courseId,
+            Boolean fillUpcomingEmpty) {
     }
 
     public record RescheduleLessonRequest(

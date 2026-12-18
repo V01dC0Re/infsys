@@ -10,6 +10,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.stream.Collectors;
 
 @Service
@@ -43,6 +44,11 @@ public class StudentService {
         }
         return students.findByTutorIdAndIdIn(tutorId, studentIds).stream()
                 .collect(Collectors.toMap(StudentProfile::getId, StudentService::toSummary));
+    }
+
+    @Transactional(readOnly = true)
+    public Optional<Long> findTutorIdByStudentId(long studentId) {
+        return students.findById(studentId).map(StudentProfile::getTutorId);
     }
 
     @Transactional

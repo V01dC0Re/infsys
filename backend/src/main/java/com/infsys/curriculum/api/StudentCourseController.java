@@ -43,10 +43,32 @@ public class StudentCourseController {
     @GetMapping("/students/{studentId}/courses")
     public StudentCurriculumResponse getStudentCurriculum(@PathVariable long studentId) {
         var curriculum = service.getStudentCurriculum(tutorContext.tutorId(), studentId);
+        var coursesDto = curriculum.courses().stream().map(StudentCourseController::toCourseDto).toList();
+        var topicsByClass = new java.util.LinkedHashMap<Long, List<AssignedLessonDto>>();
+        for (var course : coursesDto) {
+            for (var lesson : course.lessons()) {
+                if (lesson.lessonId() != null) {
+                    topicsByClass.computeIfAbsent(lesson.lessonId(), ignored -> new java.util.ArrayList<>())
+                            .add(new AssignedLessonDto(
+                                    lesson.id(),
+                                    course.id(),
+                                    course.title(),
+                                    lesson.title(),
+                                    lesson.position(),
+                                    lesson.lessonPosition(),
+                                    lesson.completed()));
+                }
+            }
+        }
+        topicsByClass.values().forEach(list ->
+                list.sort(java.util.Comparator.comparingInt(AssignedLessonDto::lessonPosition)
+                        .thenComparingLong(AssignedLessonDto::id)));
         return new StudentCurriculumResponse(
                 curriculum.studentId(),
-                curriculum.courses().stream().map(StudentCourseController::toCourseDto).toList(),
-                curriculum.upcomingLessons().stream().map(StudentCourseController::toLessonBriefDto).toList());
+                coursesDto,
+                curriculum.upcomingLessons().stream()
+                        .map(brief -> toLessonBriefDto(brief, topicsByClass.getOrDefault(brief.id(), List.of())))
+                        .toList());
     }
 
     @PostMapping("/students/{studentId}/courses")
@@ -163,6 +185,17 @@ public class StudentCourseController {
         return new LessonTopicsResponse(topics.stream().map(StudentCourseController::toTopicDto).toList());
     }
 
+    @PostMapping("/courses/{courseId}/sync-order")
+    public CourseDto syncCourseOrder(@PathVariable long courseId) {
+        return toCourseDto(service.rebalanceCourseOrder(tutorContext.tutorId(), courseId));
+    }
+
+    @PostMapping("/courses/{courseId}/distribute")
+    public CourseDto distributeCourse(@PathVariable long courseId,
+                                      @RequestParam(defaultValue = "false") boolean rebalance) {
+        return toCourseDto(service.distributeCourseToUpcoming(tutorContext.tutorId(), courseId, rebalance));
+    }
+
     // ---------- Преобразования ----------
 
     private static CourseDto toCourseDto(StudentCourseView view) {
@@ -199,12 +232,23 @@ public class StudentCourseController {
     }
 
     private static LessonBriefDto toLessonBriefDto(LessonBrief brief) {
-        return new LessonBriefDto(brief.id(), brief.startAt(), brief.endAt(), brief.status());
+        return toLessonBriefDto(brief, List.of());
+    }
+
+    private static LessonBriefDto toLessonBriefDto(LessonBrief brief, List<AssignedLessonDto> topics) {
+        return new LessonBriefDto(
+                brief.id(), brief.startAt(), brief.endAt(), brief.status(), brief.version(), topics);
     }
 
     private static AssignedLessonDto toTopicDto(LessonTopicSummary topic) {
         return new AssignedLessonDto(
-                topic.id(), topic.title(), topic.position(), topic.lessonPosition(), topic.completed());
+                topic.id(),
+                topic.courseId(),
+                topic.courseTitle(),
+                topic.title(),
+                topic.position(),
+                topic.lessonPosition(),
+                topic.completed());
     }
 
     // ---------- DTO ----------
@@ -246,13 +290,26 @@ public class StudentCourseController {
     public record NewTemplateLessonDto(long id, int position, String title, String description) {
     }
 
-    public record LessonBriefDto(long id, Instant startAt, Instant endAt, LessonStatus status) {
+    public record LessonBriefDto(
+            long id,
+            Instant startAt,
+            Instant endAt,
+            LessonStatus status,
+            int version,
+            List<AssignedLessonDto> topics) {
     }
 
     public record LessonTopicsResponse(List<AssignedLessonDto> topics) {
     }
 
-    public record AssignedLessonDto(long id, String title, int position, short lessonPosition, boolean completed) {
+    public record AssignedLessonDto(
+            long id,
+            Long courseId,
+            String courseTitle,
+            String title,
+            int position,
+            short lessonPosition,
+            boolean completed) {
     }
 
     // ---------- Запросы ----------

@@ -339,7 +339,7 @@ class CurriculumIntegrationTest {
         flushAndClear();
 
         // Снятие пройденного урока с занятия запрещено.
-        var day = Instant.now().truncatedTo(ChronoUnit.MINUTES).plus(1, ChronoUnit.DAYS);
+        var day = Instant.now().truncatedTo(ChronoUnit.MINUTES).minus(1, ChronoUnit.DAYS);
         var classLesson = lessonService.createLesson(tutorId, student.id(), day, day.plus(1, ChronoUnit.HOURS));
         courseService.assignLessonToClass(tutorId, course.id(), idB, classLesson.id());
         flushAndClear();
@@ -512,6 +512,114 @@ class CurriculumIntegrationTest {
                         tutorId, day2.minus(1, ChronoUnit.HOURS), day2.plus(2, ChronoUnit.HOURS), false)
                 .lessons().get(0).topics();
         assertThat(secondTopics).extracting(LessonTopicSummary::title).containsExactly("B", "C");
+    }
+
+    @Test
+    void combinesTopicsFromDifferentCoursesAndShiftsAllOnCancellation() {
+        var tutorId = newTutor();
+        var student = studentService.createStudent(tutorId, "Илья", "Орлов", null);
+        var algebra = courseService.createCourse(tutorId, student.id(), null, "Алгебра");
+        var geometry = courseService.createCourse(tutorId, student.id(), null, "Геометрия");
+        var physics = courseService.createCourse(tutorId, student.id(), null, "Физика");
+
+        var algId = courseService.addOwnLesson(tutorId, algebra.id(), "Логарифмы", null).lessons().get(0).id();
+        var geomId = courseService.addOwnLesson(tutorId, geometry.id(), "Стереометрия", null).lessons().get(0).id();
+        var physId = courseService.addOwnLesson(tutorId, physics.id(), "Оптика", null).lessons().get(0).id();
+
+        var day1 = Instant.now().truncatedTo(ChronoUnit.MINUTES).plus(1, ChronoUnit.DAYS);
+        var day2 = day1.plus(1, ChronoUnit.DAYS);
+        var first = lessonService.createLesson(tutorId, student.id(), day1, day1.plus(1, ChronoUnit.HOURS));
+        var second = lessonService.createLesson(tutorId, student.id(), day2, day2.plus(1, ChronoUnit.HOURS));
+
+        var assigned = courseService.assignClassTopics(tutorId, first.id(), List.of(algId, geomId, physId));
+        assertThat(assigned).extracting(LessonTopicSummary::title)
+                .containsExactly("Логарифмы", "Стереометрия", "Оптика");
+        assertThat(assigned).extracting(LessonTopicSummary::courseTitle)
+                .containsExactly("Алгебра", "Геометрия", "Физика");
+        flushAndClear();
+
+        lessonService.cancelLesson(tutorId, first.id(), first.version());
+        flushAndClear();
+
+        var shifted = lessonService.getCalendar(
+                        tutorId, day2.minus(1, ChronoUnit.HOURS), day2.plus(2, ChronoUnit.HOURS), false)
+                .lessons().get(0).topics();
+        assertThat(shifted).extracting(LessonTopicSummary::title)
+                .containsExactly("Логарифмы", "Стереометрия", "Оптика");
+    }
+
+    @Test
+    void autoReordersPlannedTopicsByAssignedClassTimeWhileKeepingDoneFixed() {
+        var tutorId = newTutor();
+        var student = studentService.createStudent(tutorId, "Марк", "Ким", null);
+        var course = courseService.createCourse(tutorId, student.id(), null, "Алгебра");
+        course = courseService.addOwnLesson(tutorId, course.id(), "Тема 1 (DONE)", null);
+        course = courseService.addOwnLesson(tutorId, course.id(), "Тема 2 (позже)", null);
+        course = courseService.addOwnLesson(tutorId, course.id(), "Тема 3 (раньше)", null);
+
+        var id1 = course.lessons().get(0).id();
+        var id2 = course.lessons().get(1).id();
+        var id3 = course.lessons().get(2).id();
+
+        var pastDay = Instant.now().truncatedTo(ChronoUnit.MINUTES).minus(2, ChronoUnit.DAYS);
+        var earlierDay = Instant.now().truncatedTo(ChronoUnit.MINUTES).plus(2, ChronoUnit.DAYS);
+        var laterDay = Instant.now().truncatedTo(ChronoUnit.MINUTES).plus(4, ChronoUnit.DAYS);
+
+        var pastClass = lessonService.createLesson(tutorId, student.id(), pastDay, pastDay.plus(1, ChronoUnit.HOURS));
+        var earlierClass = lessonService.createLesson(tutorId, student.id(), earlierDay, earlierDay.plus(1, ChronoUnit.HOURS));
+        var laterClass = lessonService.createLesson(tutorId, student.id(), laterDay, laterDay.plus(1, ChronoUnit.HOURS));
+
+        courseService.assignLessonToClass(tutorId, course.id(), id1, pastClass.id());
+        courseService.completeLesson(tutorId, course.id(), id1);
+        flushAndClear();
+
+        // Сначала ставим тему 2 на более поздний день, затем тему 3 — на более ранний
+        courseService.assignLessonToClass(tutorId, course.id(), id2, laterClass.id());
+        courseService.assignLessonToClass(tutorId, course.id(), id3, earlierClass.id());
+        flushAndClear();
+
+        var reloaded = courseService.getStudentCurriculum(tutorId, student.id()).courses().get(0);
+        assertThat(reloaded.lessons())
+                .extracting(l -> l.title())
+                .containsExactly("Тема 1 (DONE)", "Тема 3 (раньше)", "Тема 2 (позже)");
+        assertThat(reloaded.lessons().get(0).completed()).isTrue();
+
+        // Нельзя перенести уже пройденную тему на будущее непроведённое занятие
+        long courseId = course.id();
+        assertThatThrownBy(() -> courseService.assignLessonToClass(tutorId, courseId, id1, laterClass.id()))
+                .isInstanceOf(ConflictException.class)
+                .hasMessageContaining("пройденный");
+    }
+
+    @Test
+    void createLessonWithCourseIdFillsCreatedAndUpcomingEmptyClassesChronologically() {
+        var tutorId = newTutor();
+        var student = studentService.createStudent(tutorId, "Аня", "Орлова", null);
+        var course = courseService.createCourse(tutorId, student.id(), null, "Физика");
+        course = courseService.addOwnLesson(tutorId, course.id(), "Механика", null);
+        course = courseService.addOwnLesson(tutorId, course.id(), "Термодинамика", null);
+        course = courseService.addOwnLesson(tutorId, course.id(), "Оптика", null);
+
+        var t1 = Instant.now().truncatedTo(ChronoUnit.MINUTES).plus(2, ChronoUnit.DAYS);
+        var t2 = t1.plus(3, ChronoUnit.DAYS);
+
+        // Уже существующее пустое занятие позже нового
+        var existingEmpty = lessonService.createLesson(tutorId, student.id(), t2, t2.plus(1, ChronoUnit.HOURS));
+        var created = lessonService.createLesson(
+                tutorId, student.id(), t1, t1.plus(1, ChronoUnit.HOURS), course.id(), true);
+        flushAndClear();
+
+        assertThat(created.topics()).extracting(LessonTopicSummary::title).containsExactly("Механика");
+
+        var cal = lessonService.getCalendar(tutorId, t1.minus(1, ChronoUnit.HOURS), t2.plus(2, ChronoUnit.HOURS), false);
+        assertThat(cal.lessons()).hasSize(2);
+        assertThat(cal.lessons().get(0).id()).isEqualTo(created.id());
+        assertThat(cal.lessons().get(0).topics()).extracting(LessonTopicSummary::title).containsExactly("Механика");
+        assertThat(cal.lessons().get(1).id()).isEqualTo(existingEmpty.id());
+        assertThat(cal.lessons().get(1).topics()).extracting(LessonTopicSummary::title).containsExactly("Термодинамика");
+
+        var reloaded = courseService.getStudentCurriculum(tutorId, student.id()).courses().get(0);
+        assertThat(reloaded.lessons().get(2).lessonId()).isNull();
     }
 
     private long newTutor() {
