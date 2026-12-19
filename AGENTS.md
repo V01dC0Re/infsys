@@ -46,6 +46,10 @@ Frontend: HTTP только через `api/client.js`; иконки из `Icon.
 Перестановка уроков — нативный HTML5 drag&drop, только в режиме «Изменить порядок», за ручку `⠿`,
 черновик в состоянии, явные «Сохранить / Сбросить / Отмена», на сервер до сохранения ничего.
 Календарь — FullCalendar `timeGrid`, модалки `LessonCreateModal` / `LessonDetailsModal`.
+Настенное время в UI — всегда в поясе браузера (FullCalendar без `timeZone`, `utils/dateTime.js`),
+поэтому повторяющиеся правила уходят на сервер с `timezone` из `browserTimeZone()`: `localTime`
+интерпретируется в том же поясе, в котором пользователь видит календарь. `app.time-zone` — фоллбэк
+для запросов без пояса, а не глобальное правило для всего UI.
 
 Тесты фронтенда (vitest + jsdom): раскладки нет — геометрию строк подменяют `getBoundingClientRect`
 (`stubRowRects`); `fireEvent.dragOver` теряет `clientY` — drag-события собирают вручную через
@@ -56,10 +60,15 @@ Frontend: HTTP только через `api/client.js`; иконки из `Icon.
 - Схема — только Flyway `V1…V10`. Применённые миграции не переписывать; изменение — новый `V11__*.sql`.
   `ddl-auto: validate`: сущности и схема должны совпадать (snake_case).
 - Пересечения уроков и каскадный сдвиг тем — в БД: триггер `check_lesson_overlap` (SQLSTATE `PZ001`
-  → `409 SLOT_CONFLICT`) и функция `cancel_lesson_and_reassign`; не дублировать в Java.
+  → `409 SLOT_CONFLICT`) и функция `cancel_lesson_and_reassign`; не дублировать в Java. Единственное
+  исключение — `ScheduleService.ensureSlotAvailable`: его вызывает только генерация повторяющихся серий,
+  чтобы поймать конфликт и пропустить занятую дату (ошибку триггера внутри транзакции не поймать —
+  PostgreSQL её обрывает). Создание и перенос занятия проверку не вызывают, их отсекает триггер.
 - Ошибки: `{code, message, fieldErrors}` из `ApiExceptionHandler`. `ConflictException` даёт 409 с доменным
   кодом; конкурентные правки — через `@Version` урока (`VERSION_CONFLICT`).
 - Аутентификации нет: `SecurityConfig` открыт, `TutorContext` берёт демо-преподавателя `demo@example.test`.
+  Слой под JWT намеренно оставлен заделом и мёртвым не считается: `identity/persistence/RefreshSession`,
+  `RefreshSessionRepository`, таблица `refresh_sessions`, блок `app.auth.*` в `application.yml`.
 - Часовой пояс `Europe/Moscow`, рабочий день и буфер — в `application.yml`; параметры переопределяются
   env-переменными (`DB_*`, `APP_*`, `MATERIALS_*`).
 

@@ -6,6 +6,12 @@ import org.hibernate.annotations.CreationTimestamp;
 import java.time.Instant;
 import java.util.UUID;
 
+/**
+ * Задел под JWT-аутентификацию: аутентификации в приложении нет
+ * (см. AGENTS.md), поэтому сущность используется только в
+ * {@code PersistenceTest}. Удалять не нужно — это осознанное исключение
+ * из правила «мёртвых сущностей нет».
+ */
 @Entity
 @Table(name = "refresh_sessions")
 public class RefreshSession {
