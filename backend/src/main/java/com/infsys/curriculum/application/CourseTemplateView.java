@@ -2,11 +2,12 @@ package com.infsys.curriculum.application;
 
 import java.util.List;
 
-/** Шаблон курса: поля уровня шаблона и его уроки, включая архивные. */
+/** Шаблон курса: поля уровня шаблона, его материалы и уроки (включая архивные). */
 public record CourseTemplateView(
         long id,
         String title,
         String description,
+        List<MaterialBriefView> materials,
         List<TemplateLessonView> lessons) {
 
     public record TemplateLessonView(
@@ -14,6 +15,7 @@ public record CourseTemplateView(
             int position,
             String title,
             String description,
-            boolean archived) {
+            boolean archived,
+            List<MaterialBriefView> materials) {
     }
 }

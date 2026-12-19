@@ -2,8 +2,12 @@ import { Fragment, useCallback, useEffect, useRef, useState } from 'react'
 import {
   addTemplateLesson,
   archiveTemplateLesson,
+  attachTemplateLessonMaterial,
+  attachTemplateMaterial,
   createTemplate,
   deleteTemplate,
+  detachTemplateLessonMaterial,
+  detachTemplateMaterial,
   fetchTemplates,
   reorderTemplateLessons,
   restoreTemplateLesson,
@@ -12,6 +16,7 @@ import {
 } from '../api/client'
 import AppHeader from '../components/AppHeader'
 import Icon from '../components/Icon'
+import LessonMaterials from '../components/LessonMaterials'
 import { useLessonReorder } from '../hooks/useLessonReorder'
 
 const EMPTY_LESSONS = []
@@ -109,6 +114,58 @@ export default function TemplatesPage() {
     },
   })
   const visibleLessons = order.visibleLessons
+
+  const handleAttachTemplateMaterial = async (materialId) => {
+    if (!selected) return
+    setSaving(true)
+    setError('')
+    try {
+      replaceTemplateInState(await attachTemplateMaterial(selected.id, materialId))
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const handleDetachTemplateMaterial = async (materialId) => {
+    if (!selected) return
+    setSaving(true)
+    setError('')
+    try {
+      replaceTemplateInState(await detachTemplateMaterial(selected.id, materialId))
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const handleAttachLessonMaterial = async (lessonId, materialId) => {
+    if (!selected) return
+    setSaving(true)
+    setError('')
+    try {
+      replaceTemplateInState(await attachTemplateLessonMaterial(selected.id, lessonId, materialId))
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const handleDetachLessonMaterial = async (lessonId, materialId) => {
+    if (!selected) return
+    setSaving(true)
+    setError('')
+    try {
+      replaceTemplateInState(await detachTemplateLessonMaterial(selected.id, lessonId, materialId))
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      setSaving(false)
+    }
+  }
 
   const handleCreateTemplate = async (event) => {
     event.preventDefault()
@@ -402,6 +459,13 @@ export default function TemplatesPage() {
                     </div>
                   </form>
                 )}
+                <LessonMaterials
+                  materials={selected.materials || []}
+                  disabled={saving}
+                  hint="Материалы курса: видны всем ученикам, чьи курсы назначены из шаблона"
+                  onAttach={handleAttachTemplateMaterial}
+                  onDetach={handleDetachTemplateMaterial}
+                />
               </section>
 
               <section className="card">
@@ -550,6 +614,12 @@ export default function TemplatesPage() {
                                 )}
                               </div>
                               {lesson.description && <p className="curriculum-desc">{lesson.description}</p>}
+                              <LessonMaterials
+                                materials={lesson.materials || []}
+                                disabled={saving || order.editing}
+                                onAttach={(materialId) => handleAttachLessonMaterial(lesson.id, materialId)}
+                                onDetach={(materialId) => handleDetachLessonMaterial(lesson.id, materialId)}
+                              />
                             </div>
 
                             <div className="action-group">

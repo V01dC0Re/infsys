@@ -7,7 +7,6 @@ import {
   fetchStudentCurriculum,
   findSlots,
   rescheduleLesson,
-  swapLessons,
 } from '../api/client'
 import {
   buildIsoInterval,
@@ -27,7 +26,7 @@ export default function LessonDetailsModal({
   onUpdated,
   onRefreshRequested,
 }) {
-  const [mode, setMode] = useState('view') // 'view' | 'reschedule' | 'confirm-cancel' | 'topics' | 'swap'
+  const [mode, setMode] = useState('view') // 'view' | 'reschedule' | 'confirm-cancel' | 'topics'
   const [date, setDate] = useState('')
   const [time, setTime] = useState('')
   const [duration, setDuration] = useState(60)
@@ -38,10 +37,6 @@ export default function LessonDetailsModal({
   const [loadingPlans, setLoadingPlans] = useState(false)
   const [selectedPlanId, setSelectedPlanId] = useState('all')
   const [selectedItemIds, setSelectedItemIds] = useState([])
-
-  const [swapCandidates, setSwapCandidates] = useState([])
-  const [loadingSwap, setLoadingSwap] = useState(false)
-  const [swapTargetId, setSwapTargetId] = useState('')
 
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState(null)
@@ -56,8 +51,6 @@ export default function LessonDetailsModal({
     setPlans([])
     setSelectedPlanId('all')
     setSelectedItemIds((lesson.topics || []).map((t) => t.id))
-    setSwapCandidates([])
-    setSwapTargetId('')
     setError(null)
     setSubmitting(false)
   }, [lesson])
@@ -109,30 +102,6 @@ export default function LessonDetailsModal({
       })
       .finally(() => {
         if (!cancelled) setLoadingPlans(false)
-      })
-    return () => {
-      cancelled = true
-    }
-  }, [lesson, mode])
-
-  useEffect(() => {
-    if (!lesson || mode !== 'swap') {
-      return
-    }
-    let cancelled = false
-    setLoadingSwap(true)
-    fetchStudentCurriculum(lesson.studentId)
-      .then((res) => {
-        if (cancelled) return
-        const others = (res.upcomingLessons || []).filter((item) => item.id !== lesson.id)
-        setSwapCandidates(others)
-        setSwapTargetId(others[0] ? String(others[0].id) : '')
-      })
-      .catch((requestError) => {
-        if (!cancelled) setError(requestError)
-      })
-      .finally(() => {
-        if (!cancelled) setLoadingSwap(false)
       })
     return () => {
       cancelled = true
@@ -233,26 +202,6 @@ export default function LessonDetailsModal({
     setError(null)
     try {
       await assignLessonTopics(lesson.id, selectedItemIds)
-      onUpdated()
-    } catch (requestError) {
-      setError(requestError)
-    } finally {
-      setSubmitting(false)
-    }
-  }
-
-  const handleSwap = async (event) => {
-    event.preventDefault()
-    if (!swapTargetId) return
-    const targetObj = swapCandidates.find((c) => String(c.id) === String(swapTargetId))
-    setSubmitting(true)
-    setError(null)
-    try {
-      await swapLessons(lesson.id, {
-        targetLessonId: Number(swapTargetId),
-        version: lesson.version,
-        targetVersion: targetObj?.version ?? null,
-      })
       onUpdated()
     } catch (requestError) {
       setError(requestError)
@@ -545,18 +494,6 @@ export default function LessonDetailsModal({
                   className="ghost-button"
                   onClick={() => {
                     setError(null)
-                    setMode('swap')
-                  }}
-                  disabled={submitting}
-                  title="Поменять темы, материалы, чек-лист и доску местами с другим занятием ученика"
-                >
-                  ⇄ Поменять местами
-                </button>
-                <button
-                  type="button"
-                  className="ghost-button"
-                  onClick={() => {
-                    setError(null)
                     setMode('reschedule')
                   }}
                   disabled={submitting}
@@ -580,59 +517,6 @@ export default function LessonDetailsModal({
                 </button>
               </div>
             </div>
-          )}
-
-          {mode === 'swap' && isMutable && (
-            <form className="reschedule-panel" onSubmit={handleSwap}>
-              <h3>Поменять местами с другим занятием</h3>
-              <p className="empty-note">
-                Время обоих занятий останется прежним, а темы, материалы (включая материалы уроков курса),
-                чек-лист подготовки и доска поменяются местами.
-              </p>
-              {loadingSwap ? (
-                <p className="empty-note">Ищу занятия ученика…</p>
-              ) : swapCandidates.length === 0 ? (
-                <p className="empty-note">У ученика нет других предстоящих занятий для обмена.</p>
-              ) : (
-                <label className="field">
-                  <span>С каким занятием обменять</span>
-                  <select
-                    value={swapTargetId}
-                    onChange={(event) => setSwapTargetId(event.target.value)}
-                    disabled={submitting}
-                  >
-                    {swapCandidates.map((candidate) => {
-                      const topicsLabel = (candidate.topics || [])
-                        .map((t) => (t.courseTitle ? `${t.courseTitle}: ${t.title}` : t.title))
-                        .join(', ')
-                      return (
-                        <option key={candidate.id} value={candidate.id}>
-                          {formatShortDateTime(candidate.startAt, candidate.endAt)} ·{' '}
-                          {topicsLabel || 'без тем'}
-                        </option>
-                      )
-                    })}
-                  </select>
-                </label>
-              )}
-              <div className="modal-actions">
-                <button
-                  type="button"
-                  className="ghost-button"
-                  onClick={() => setMode('view')}
-                  disabled={submitting}
-                >
-                  Назад
-                </button>
-                <button
-                  type="submit"
-                  className="primary-button"
-                  disabled={submitting || loadingSwap || !swapTargetId}
-                >
-                  {submitting ? 'Меняю…' : 'Поменять местами'}
-                </button>
-              </div>
-            </form>
           )}
 
           {mode === 'confirm-cancel' && isMutable && (

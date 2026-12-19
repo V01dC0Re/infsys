@@ -2,6 +2,7 @@ package com.infsys.schedule;
 
 import com.infsys.curriculum.application.CourseTemplateService;
 import com.infsys.curriculum.application.LessonTopicSummary;
+import com.infsys.curriculum.application.CourseMaterialService;
 import com.infsys.curriculum.application.StudentCourseService;
 import com.infsys.identity.application.TutorLock;
 import com.infsys.identity.persistence.UserAccount;
@@ -49,6 +50,7 @@ import static org.assertj.core.api.Assertions.assertThat;
         LessonCancellation.class,
         LessonSummaryQueryService.class,
         StudentCourseService.class,
+        CourseMaterialService.class,
         CourseTemplateService.class,
         RecurringRuleService.class
 })

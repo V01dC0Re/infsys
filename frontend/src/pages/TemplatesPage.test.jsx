@@ -14,6 +14,11 @@ vi.mock('../api/client', () => ({
   archiveTemplateLesson: vi.fn(),
   restoreTemplateLesson: vi.fn(),
   reorderTemplateLessons: vi.fn(),
+  fetchMaterials: vi.fn(() => Promise.resolve({ usedBytes: 0, quotaBytes: 100, materials: [] })),
+  attachTemplateMaterial: vi.fn(),
+  detachTemplateMaterial: vi.fn(),
+  attachTemplateLessonMaterial: vi.fn(),
+  detachTemplateLessonMaterial: vi.fn(),
 }))
 
 const api = await import('../api/client')

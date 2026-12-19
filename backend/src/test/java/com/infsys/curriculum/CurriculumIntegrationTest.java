@@ -3,6 +3,7 @@ package com.infsys.curriculum;
 import com.infsys.common.application.ConflictException;
 import com.infsys.curriculum.application.CourseTemplateService;
 import com.infsys.curriculum.application.LessonTopicSummary;
+import com.infsys.curriculum.application.CourseMaterialService;
 import com.infsys.curriculum.application.StudentCourseService;
 import com.infsys.curriculum.domain.StudentLessonState;
 import com.infsys.curriculum.persistence.StudentCourseRepository;
@@ -50,6 +51,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
         StudentService.class,
         CourseTemplateService.class,
         StudentCourseService.class,
+        CourseMaterialService.class,
         ScheduleService.class,
         TutorLock.class,
         LessonApplicationService.class,

@@ -58,6 +58,7 @@ public class StudentCourseService {
     private final StudentService studentService;
     private final TutorLock tutorLock;
     private final LessonSummaryQueryService lessonQueryService;
+    private final CourseMaterialService courseMaterials;
 
     public StudentCourseService(StudentCourseRepository courses,
                                 StudentLessonRepository courseLessons,
@@ -66,7 +67,8 @@ public class StudentCourseService {
                                 HiddenTemplateLessonRepository hiddenLessons,
                                 StudentService studentService,
                                 TutorLock tutorLock,
-                                LessonSummaryQueryService lessonQueryService) {
+                                LessonSummaryQueryService lessonQueryService,
+                                CourseMaterialService courseMaterials) {
         this.courses = courses;
         this.courseLessons = courseLessons;
         this.templates = templates;
@@ -75,6 +77,7 @@ public class StudentCourseService {
         this.studentService = studentService;
         this.tutorLock = tutorLock;
         this.lessonQueryService = lessonQueryService;
+        this.courseMaterials = courseMaterials;
     }
 
     // ------------------------------------------------------------------
@@ -124,13 +127,16 @@ public class StudentCourseService {
             lessonsByCourse.computeIfAbsent(lesson.getCourseId(), ignored -> new ArrayList<>()).add(lesson);
         }
 
+        var lessonMaterialsByLesson = courseMaterials.lessonsMaterials(tutorId, allLessons);
         var views = studentCourses.stream()
                 .map(course -> toCourseView(
                         course,
                         lookup(templatesById, course.getTemplateId()),
                         lessonsByCourse.getOrDefault(course.getId(), List.of()),
                         templateLessonsById,
-                        classBriefsById))
+                        classBriefsById,
+                        courseMaterials.courseMaterials(tutorId, course),
+                        lessonMaterialsByLesson))
                 .toList();
         return new StudentCurriculumView(studentId, views, upcomingLessons);
     }
@@ -213,6 +219,7 @@ public class StudentCourseService {
         requireOverridable(course.getTemplateId(), "у курса нет шаблона");
         course.resetTitle();
         course.resetDescription();
+        courseMaterials.resetCourseMaterials(course);
         var saved = courses.saveAndFlush(course);
         return buildCourseView(tutorId, saved);
     }
@@ -315,6 +322,50 @@ public class StudentCourseService {
         return buildCourseView(tutorId, course);
     }
 
+    // ------------------------------------------------------------------
+    // Материалы курса и урока
+    // ------------------------------------------------------------------
+
+    /** Прикрепление файла к курсу: первый раз включает переопределение набора шаблона. */
+    @Transactional
+    public StudentCourseView attachMaterial(long tutorId, long courseId, long materialId) {
+        tutorLock.lock(tutorId);
+        var course = requireOwnedCourse(tutorId, courseId);
+        courseMaterials.attachToCourse(tutorId, course, materialId);
+        return buildCourseView(tutorId, course);
+    }
+
+    @Transactional
+    public StudentCourseView detachMaterial(long tutorId, long courseId, long materialId) {
+        tutorLock.lock(tutorId);
+        var course = requireOwnedCourse(tutorId, courseId);
+        courseMaterials.detachFromCourse(course, materialId);
+        return buildCourseView(tutorId, course);
+    }
+
+    /**
+     * Прикрепление файла к уроку: свой файл добавляется в дельту, скрытый
+     * файл шаблона возвращается. Пройденный урок менять нельзя.
+     */
+    @Transactional
+    public StudentCourseView attachLessonMaterial(long tutorId, long courseId, long lessonId, long materialId) {
+        tutorLock.lock(tutorId);
+        var course = requireOwnedCourse(tutorId, courseId);
+        var lesson = requireCourseLesson(courseId, lessonId);
+        courseMaterials.attachToLesson(tutorId, lesson, materialId);
+        return buildCourseView(tutorId, course);
+    }
+
+    /** Открепление: свой файл удаляется, унаследованный — скрывается. */
+    @Transactional
+    public StudentCourseView detachLessonMaterial(long tutorId, long courseId, long lessonId, long materialId) {
+        tutorLock.lock(tutorId);
+        var course = requireOwnedCourse(tutorId, courseId);
+        var lesson = requireCourseLesson(courseId, lessonId);
+        courseMaterials.detachFromLesson(lesson, materialId);
+        return buildCourseView(tutorId, course);
+    }
+
     /** Перемещение уроков (§4.4): меняется только позиция строк. */
     @Transactional
     public StudentCourseView reorderLessons(long tutorId, long courseId, List<Long> orderedLessonIds) {
@@ -356,6 +407,7 @@ public class StudentCourseService {
             return buildCourseView(tutorId, course);
         }
         var content = resolveContent(lesson);
+        courseMaterials.snapshotLesson(tutorId, lesson);
         lesson.complete(content.title(), content.description());
         courseLessons.saveAndFlush(lesson);
         return buildCourseView(tutorId, course);
@@ -382,6 +434,7 @@ public class StudentCourseService {
         // Урок становится своим, наследовать ему больше неоткуда:
         // итоговый контент записывается в оверлей целиком (§4.8).
         var content = resolveContent(lesson);
+        courseMaterials.materializeLesson(tutorId, lesson);
         lesson.overrideTitle(content.title());
         lesson.overrideDescription(content.description());
         lesson.detachFromTemplate();
@@ -1019,7 +1072,10 @@ public class StudentCourseService {
                 .toList();
         var classBriefs = lessonQueryService.findMapByIds(tutorId, classIds);
         var template = course.getTemplateId() == null ? null : templates.findById(course.getTemplateId()).orElse(null);
-        return toCourseView(course, template, lessons, templateLessonsById, classBriefs);
+        var courseMaterialsView = courseMaterials.courseMaterials(tutorId, course);
+        var lessonMaterialsView = courseMaterials.lessonsMaterials(tutorId, lessons);
+        return toCourseView(course, template, lessons, templateLessonsById, classBriefs,
+                courseMaterialsView, lessonMaterialsView);
     }
 
     /** Map.of() запрещает null-ключи в get(), а урок может быть без ссылки и без занятия. */
@@ -1031,7 +1087,9 @@ public class StudentCourseService {
                                            CourseTemplate template,
                                            List<StudentLesson> lessons,
                                            Map<Long, TemplateLesson> templateLessonsById,
-                                           Map<Long, LessonBrief> classBriefsById) {
+                                           Map<Long, LessonBrief> classBriefsById,
+                                           List<MaterialBriefView> courseMaterialsView,
+                                           Map<Long, CourseMaterialService.LessonMaterials> lessonMaterialsView) {
         var title = course.getOverrideTitle() != null
                 ? course.getOverrideTitle()
                 : (template != null ? template.getTitle() : "");
@@ -1048,7 +1106,8 @@ public class StudentCourseService {
                 .map(lesson -> toLessonView(
                         lesson,
                         lookup(templateLessonsById, lesson.getTemplateLessonId()),
-                        lookup(classBriefsById, lesson.getLessonId())))
+                        lookup(classBriefsById, lesson.getLessonId()),
+                        lessonMaterialsView.getOrDefault(lesson.getId(), CourseMaterialService.LessonMaterials.empty())))
                 .toList();
 
         return new StudentCourseView(
@@ -1059,6 +1118,8 @@ public class StudentCourseService {
                 description,
                 course.getOverrideTitle() != null,
                 course.getOverrideDescription() != null,
+                course.isMaterialsOverridden(),
+                courseMaterialsView,
                 lessonViews,
                 findNewTemplateLessons(course, linkedTemplateLessonIds));
     }
@@ -1082,7 +1143,8 @@ public class StudentCourseService {
 
     private static StudentLessonView toLessonView(StudentLesson lesson,
                                                   TemplateLesson template,
-                                                  LessonBrief assignedClass) {
+                                                  LessonBrief assignedClass,
+                                                  CourseMaterialService.LessonMaterials materials) {
         var content = LessonContentResolver.resolve(lesson, template);
         return new StudentLessonView(
                 lesson.getId(),
@@ -1095,6 +1157,8 @@ public class StudentCourseService {
                 LessonContentResolver.isDescriptionOverridden(lesson),
                 lesson.isDone(),
                 template != null && template.isArchived(),
+                materials.visible(),
+                materials.hidden(),
                 lesson.getLessonId(),
                 lesson.getLessonPosition(),
                 assignedClass);

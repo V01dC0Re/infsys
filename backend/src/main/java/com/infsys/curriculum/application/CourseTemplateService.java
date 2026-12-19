@@ -3,7 +3,6 @@ package com.infsys.curriculum.application;
 import com.infsys.common.application.ResourceNotFoundException;
 import com.infsys.curriculum.persistence.CourseTemplate;
 import com.infsys.curriculum.persistence.CourseTemplateRepository;
-import com.infsys.curriculum.persistence.StudentCourse;
 import com.infsys.curriculum.persistence.StudentCourseRepository;
 import com.infsys.curriculum.persistence.StudentLesson;
 import com.infsys.curriculum.persistence.StudentLessonRepository;
@@ -37,19 +36,22 @@ public class CourseTemplateService {
     private final StudentLessonRepository courseLessons;
     private final UserAccountRepository accounts;
     private final TutorLock tutorLock;
+    private final CourseMaterialService courseMaterials;
 
     public CourseTemplateService(CourseTemplateRepository templates,
                                  TemplateLessonRepository lessons,
                                  StudentCourseRepository courses,
                                  StudentLessonRepository courseLessons,
                                  UserAccountRepository accounts,
-                                 TutorLock tutorLock) {
+                                 TutorLock tutorLock,
+                                 CourseMaterialService courseMaterials) {
         this.templates = templates;
         this.lessons = lessons;
         this.courses = courses;
         this.courseLessons = courseLessons;
         this.accounts = accounts;
         this.tutorLock = tutorLock;
+        this.courseMaterials = courseMaterials;
     }
 
     @Transactional(readOnly = true)
@@ -64,14 +66,14 @@ public class CourseTemplateService {
             lessonsByTemplate.computeIfAbsent(lesson.getTemplateId(), ignored -> new ArrayList<>()).add(lesson);
         }
         return list.stream()
-                .map(template -> toView(template, lessonsByTemplate.getOrDefault(template.getId(), List.of())))
+                .map(template -> toView(tutorId, template, lessonsByTemplate.getOrDefault(template.getId(), List.of())))
                 .toList();
     }
 
     @Transactional(readOnly = true)
     public CourseTemplateView getTemplate(long tutorId, long templateId) {
         var template = requireOwnedTemplate(tutorId, templateId);
-        return toView(template, lessons.findByTemplateIdOrderByPosition(templateId));
+        return toView(tutorId, template, lessons.findByTemplateIdOrderByPosition(templateId));
     }
 
     @Transactional
@@ -84,7 +86,7 @@ public class CourseTemplateService {
                 normalizeRequired(title, "Укажите название шаблона"),
                 normalizeOptional(description));
         var saved = templates.saveAndFlush(template);
-        return toView(saved, List.of());
+        return toView(tutorId, saved, List.of());
     }
 
     @Transactional
@@ -93,7 +95,7 @@ public class CourseTemplateService {
         template.setTitle(normalizeRequired(title, "Укажите название шаблона"));
         template.setDescription(normalizeOptional(description));
         var saved = templates.saveAndFlush(template);
-        return toView(saved, lessons.findByTemplateIdOrderByPosition(templateId));
+        return toView(tutorId, saved, lessons.findByTemplateIdOrderByPosition(templateId));
     }
 
     /**
@@ -123,6 +125,14 @@ public class CourseTemplateService {
         }
         if (!affectedCourses.isEmpty()) {
             courses.saveAllAndFlush(affectedCourses);
+        }
+
+        for (var course : affectedCourses) {
+            var courseLessonEntities = courseLessons.findByCourseIdOrderByPosition(course.getId()).stream()
+                    .filter(lesson -> lesson.getTemplateLessonId() != null
+                            && templateLessonsById.containsKey(lesson.getTemplateLessonId()))
+                    .toList();
+            courseMaterials.materializeFromTemplate(tutorId, course, courseLessonEntities);
         }
 
         if (!templateLessonsById.isEmpty()) {
@@ -164,7 +174,7 @@ public class CourseTemplateService {
         lesson.updateContent(lesson.getTitle(), normalizeOverride(description));
         lessons.saveAndFlush(lesson);
 
-        return toView(template, lessons.findByTemplateIdOrderByPosition(templateId));
+        return toView(tutorId, template, lessons.findByTemplateIdOrderByPosition(templateId));
     }
 
     @Transactional
@@ -180,7 +190,7 @@ public class CourseTemplateService {
                 normalizeOverride(description));
         lessons.saveAndFlush(lesson);
 
-        return toView(template, lessons.findByTemplateIdOrderByPosition(templateId));
+        return toView(tutorId, template, lessons.findByTemplateIdOrderByPosition(templateId));
     }
 
     /**
@@ -188,13 +198,47 @@ public class CourseTemplateService {
      * не трогаются, контент архивного урока продолжает читаться (§4.8).
      */
     @Transactional
+    public CourseTemplateView attachMaterial(long tutorId, long templateId, long materialId) {
+        tutorLock.lock(tutorId);
+        var template = requireOwnedTemplate(tutorId, templateId);
+        courseMaterials.attachToTemplate(tutorId, templateId, materialId);
+        return toView(tutorId, template, lessons.findByTemplateIdOrderByPosition(templateId));
+    }
+
+    @Transactional
+    public CourseTemplateView detachMaterial(long tutorId, long templateId, long materialId) {
+        tutorLock.lock(tutorId);
+        var template = requireOwnedTemplate(tutorId, templateId);
+        courseMaterials.detachFromTemplate(templateId, materialId);
+        return toView(tutorId, template, lessons.findByTemplateIdOrderByPosition(templateId));
+    }
+
+    @Transactional
+    public CourseTemplateView attachLessonMaterial(long tutorId, long templateId, long lessonId, long materialId) {
+        tutorLock.lock(tutorId);
+        var template = requireOwnedTemplate(tutorId, templateId);
+        var lesson = requireTemplateLesson(templateId, lessonId);
+        courseMaterials.attachToTemplateLesson(tutorId, lesson.getId(), materialId);
+        return toView(tutorId, template, lessons.findByTemplateIdOrderByPosition(templateId));
+    }
+
+    @Transactional
+    public CourseTemplateView detachLessonMaterial(long tutorId, long templateId, long lessonId, long materialId) {
+        tutorLock.lock(tutorId);
+        var template = requireOwnedTemplate(tutorId, templateId);
+        var lesson = requireTemplateLesson(templateId, lessonId);
+        courseMaterials.detachFromTemplateLesson(lesson.getId(), materialId);
+        return toView(tutorId, template, lessons.findByTemplateIdOrderByPosition(templateId));
+    }
+
+    @Transactional
     public CourseTemplateView archiveLesson(long tutorId, long templateId, long lessonId) {
         tutorLock.lock(tutorId);
         var template = requireOwnedTemplate(tutorId, templateId);
         var lesson = requireTemplateLesson(templateId, lessonId);
         lesson.setArchived(true);
         lessons.saveAndFlush(lesson);
-        return toView(template, lessons.findByTemplateIdOrderByPosition(templateId));
+        return toView(tutorId, template, lessons.findByTemplateIdOrderByPosition(templateId));
     }
 
     @Transactional
@@ -204,7 +248,7 @@ public class CourseTemplateService {
         var lesson = requireTemplateLesson(templateId, lessonId);
         lesson.setArchived(false);
         lessons.saveAndFlush(lesson);
-        return toView(template, lessons.findByTemplateIdOrderByPosition(templateId));
+        return toView(tutorId, template, lessons.findByTemplateIdOrderByPosition(templateId));
     }
 
     @Transactional
@@ -237,7 +281,7 @@ public class CourseTemplateService {
         }
         lessons.saveAllAndFlush(reordered);
 
-        return toView(template, reordered);
+        return toView(tutorId, template, reordered);
     }
 
     CourseTemplate requireOwnedTemplate(long tutorId, long templateId) {
@@ -273,19 +317,24 @@ public class CourseTemplateService {
         return value == null ? null : value.trim();
     }
 
-    static CourseTemplateView toView(CourseTemplate template, List<TemplateLesson> lessonEntities) {
+    private CourseTemplateView toView(long tutorId, CourseTemplate template, List<TemplateLesson> lessonEntities) {
+        var materials = courseMaterials.templateMaterials(tutorId, template.getId());
+        var lessonMaterialIds = lessonEntities.stream().map(TemplateLesson::getId).toList();
+        var byLesson = courseMaterials.templateLessonsMaterials(tutorId, lessonMaterialIds);
         var lessonViews = lessonEntities.stream()
                 .map(l -> new CourseTemplateView.TemplateLessonView(
                         l.getId(),
                         l.getPosition(),
                         l.getTitle(),
                         l.getDescription(),
-                        l.isArchived()))
+                        l.isArchived(),
+                        byLesson.getOrDefault(l.getId(), List.of())))
                 .toList();
         return new CourseTemplateView(
                 template.getId(),
                 template.getTitle(),
                 template.getDescription(),
+                materials,
                 lessonViews);
     }
 }

@@ -1,13 +1,11 @@
 package com.infsys;
 
-import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.infsys.curriculum.persistence.*;
 import com.infsys.identity.persistence.*;
 import com.infsys.materials.persistence.*;
 import com.infsys.schedule.domain.LessonStatus;
 import com.infsys.schedule.persistence.*;
 import com.infsys.students.persistence.*;
-import com.infsys.workspace.persistence.*;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
@@ -43,9 +41,7 @@ class PersistenceTest {
     @Autowired private StudentCourseRepository courses;
     @Autowired private StudentLessonRepository courseLessons;
     @Autowired private MaterialRepository materials;
-    @Autowired private LessonMaterialRepository lessonMaterials;
     @Autowired private StudentLessonMaterialRepository lessonTopicMaterials;
-    @Autowired private BoardSceneRepository scenes;
     @Autowired private RefreshSessionRepository sessions;
     @Autowired private LessonCancellation cancellation;
 
@@ -76,10 +72,7 @@ class PersistenceTest {
 
         long materialId = materials.save(new Material(tutorId, "doc.txt", UUID.randomUUID().toString(),
                 "text/plain", 12)).getId();
-        lessonMaterials.save(new LessonMaterial(firstLessonId, materialId));
-        lessonTopicMaterials.save(new StudentLessonMaterial(courseLessonId, materialId));
-        var sceneData = JsonNodeFactory.instance.objectNode().put("title", "Board");
-        scenes.save(new BoardScene(firstLessonId, sceneData));
+        lessonTopicMaterials.save(new StudentLessonMaterial(courseLessonId, materialId, 0));
         UUID family = UUID.randomUUID();
         String tokenHash = UUID.randomUUID().toString();
         sessions.save(new RefreshSession(tutorId, tokenHash, family, start));
@@ -92,12 +85,9 @@ class PersistenceTest {
                 .extracting(Lesson::getId).containsExactly(firstLessonId);
         assertThat(lessons.findById(firstLessonId).orElseThrow().isHomeworkChecked()).isTrue();
         assertThat(materials.sumSizeBytesByOwnerId(tutorId)).isEqualTo(12);
-        assertThat(lessonMaterials.findByIdLessonId(firstLessonId)).extracting(LessonMaterial::getId)
-                .containsExactly(new LessonMaterial.Key(firstLessonId, materialId));
-        assertThat(lessonTopicMaterials.findByIdStudentLessonId(courseLessonId))
+        assertThat(lessonTopicMaterials.findByIdStudentLessonIdOrderByPosition(courseLessonId))
                 .extracting(StudentLessonMaterial::getId)
                 .containsExactly(new StudentLessonMaterial.Key(courseLessonId, materialId));
-        assertThat(scenes.findById(firstLessonId).orElseThrow().getSceneData()).isEqualTo(sceneData);
         assertThat(sessions.findByTokenHash(tokenHash).orElseThrow().getFamily()).isEqualTo(family);
 
         cancellation.cancelAndReassign(tutorId, firstLessonId);

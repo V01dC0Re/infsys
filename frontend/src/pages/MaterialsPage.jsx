@@ -3,8 +3,15 @@ import AppHeader from '../components/AppHeader'
 import Icon from '../components/Icon'
 import MaterialPreviewModal from '../components/MaterialPreviewModal'
 import {
+  attachCourseLessonMaterial,
+  attachCourseMaterial,
+  attachTemplateLessonMaterial,
+  attachTemplateMaterial,
   deleteMaterial,
   fetchMaterials,
+  fetchStudentCurriculum,
+  fetchStudents,
+  fetchTemplates,
   getMaterialFileUrl,
   uploadMaterial,
 } from '../api/client'
@@ -22,6 +29,11 @@ export default function MaterialsPage() {
   const [error, setError] = useState('')
   const [quotaModalMessage, setQuotaModalMessage] = useState('')
   const [previewItem, setPreviewItem] = useState(null)
+  const [attachMaterial, setAttachMaterial] = useState(null)
+  const [attachTargets, setAttachTargets] = useState([])
+  const [attachTargetKey, setAttachTargetKey] = useState('')
+  const [attachBusy, setAttachBusy] = useState(false)
+  const [attachNotice, setAttachNotice] = useState('')
 
   const fileInputRef = useRef(null)
 
@@ -91,6 +103,75 @@ export default function MaterialsPage() {
     }
   }
 
+  const openAttach = async (material) => {
+    setAttachMaterial(material)
+    setAttachTargets([])
+    setAttachTargetKey('')
+    setAttachNotice('')
+    setError('')
+    try {
+      const [templatesRes, studentsRes] = await Promise.all([fetchTemplates(), fetchStudents()])
+      const options = []
+      for (const template of templatesRes.templates || []) {
+        options.push({
+          key: `tpl:${template.id}`,
+          label: `Шаблон курса «${template.title}»`,
+        })
+        for (const lesson of template.lessons || []) {
+          options.push({
+            key: `tplLesson:${template.id}:${lesson.id}`,
+            label: `Шаблон «${template.title}» → урок «${lesson.title}»`,
+          })
+        }
+      }
+      for (const student of studentsRes.students || []) {
+        const curriculum = await fetchStudentCurriculum(student.id)
+        for (const course of curriculum.courses || []) {
+          options.push({
+            key: `course:${course.id}`,
+            label: `Ученик ${student.displayName}: курс «${course.title}»`,
+          })
+          for (const lesson of course.lessons || []) {
+            options.push({
+              key: `courseLesson:${course.id}:${lesson.id}`,
+              label: `Курс «${course.title}» → урок «${lesson.title}»`,
+            })
+          }
+        }
+      }
+      setAttachTargets(options)
+      setAttachTargetKey(options[0]?.key || '')
+    } catch (requestError) {
+      setError(requestError.message)
+    }
+  }
+
+  const handleAttachConfirm = async () => {
+    if (!attachMaterial || !attachTargetKey) return
+    const [kind, first, second] = attachTargetKey.split(':')
+    setAttachBusy(true)
+    setError('')
+    try {
+      if (kind === 'tpl') {
+        await attachTemplateMaterial(Number(first), attachMaterial.id)
+      } else if (kind === 'tplLesson') {
+        await attachTemplateLessonMaterial(Number(first), Number(second), attachMaterial.id)
+      } else if (kind === 'course') {
+        await attachCourseMaterial(Number(first), attachMaterial.id)
+      } else if (kind === 'courseLesson') {
+        await attachCourseLessonMaterial(Number(first), Number(second), attachMaterial.id)
+      }
+      setAttachNotice(
+        `Файл «${attachMaterial.originalName}» прикреплён: ${attachTargets.find((o) => o.key === attachTargetKey)?.label || ''}`,
+      )
+      setAttachMaterial(null)
+    } catch (requestError) {
+      setError(requestError.message)
+    } finally {
+      setAttachBusy(false)
+    }
+  }
+
   const usedPercent = library.quotaBytes > 0
     ? Math.min(100, Math.round((library.usedBytes / library.quotaBytes) * 100))
     : 0
@@ -108,7 +189,7 @@ export default function MaterialsPage() {
           <div>
             <h1>Библиотека материалов</h1>
             <p className="page-lead">
-              Загружайте задания и конспекты (до 50 МБ) и прикрепляйте их к урокам или занятиям.
+              Загружайте задания и конспекты (до 50 МБ) и прикрепляйте их к курсам и урокам курсов.
             </p>
           </div>
           <label className="primary-button upload-trigger">
@@ -125,6 +206,7 @@ export default function MaterialsPage() {
         </div>
 
         {error && <p className="alert">{error}</p>}
+        {attachNotice && <p className="interval-preview">{attachNotice}</p>}
 
         <section className="card prep-summary-card">
           <div className="prep-summary-head">
@@ -193,6 +275,13 @@ export default function MaterialsPage() {
                         Предпросмотр
                       </button>
                     )}
+                    <button
+                      type="button"
+                      className="ghost-button"
+                      onClick={() => openAttach(item)}
+                    >
+                      Прикрепить
+                    </button>
                     <a
                       href={getMaterialFileUrl(item.id, true)}
                       download={item.originalName}
@@ -272,6 +361,74 @@ export default function MaterialsPage() {
                   onClick={() => setQuotaModalMessage('')}
                 >
                   Понятно
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {attachMaterial && (
+        <div
+          className="modal-backdrop"
+          role="presentation"
+          onClick={() => !attachBusy && setAttachMaterial(null)}
+        >
+          <div
+            className="modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="attach-modal-title"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div className="modal-header">
+              <h2 id="attach-modal-title">Прикрепить «{attachMaterial.originalName}»</h2>
+              <button
+                type="button"
+                className="icon-button"
+                onClick={() => setAttachMaterial(null)}
+                disabled={attachBusy}
+                aria-label="Закрыть"
+              >
+                ×
+              </button>
+            </div>
+            <div className="modal-body materials-attach-modal">
+              {attachTargets.length === 0 ? (
+                <p className="empty-note">Загружаю курсы и уроки…</p>
+              ) : (
+                <label className="field">
+                  <span>Куда прикрепить</span>
+                  <select
+                    value={attachTargetKey}
+                    onChange={(event) => setAttachTargetKey(event.target.value)}
+                    disabled={attachBusy}
+                    aria-label="Куда прикрепить материал"
+                  >
+                    {attachTargets.map((option) => (
+                      <option key={option.key} value={option.key}>
+                        {option.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+              <div className="modal-actions">
+                <button
+                  type="button"
+                  className="ghost-button"
+                  onClick={() => setAttachMaterial(null)}
+                  disabled={attachBusy}
+                >
+                  Отмена
+                </button>
+                <button
+                  type="button"
+                  className="primary-button"
+                  onClick={handleAttachConfirm}
+                  disabled={attachBusy || !attachTargetKey}
+                >
+                  {attachBusy ? 'Прикрепляю…' : 'Прикрепить'}
                 </button>
               </div>
             </div>

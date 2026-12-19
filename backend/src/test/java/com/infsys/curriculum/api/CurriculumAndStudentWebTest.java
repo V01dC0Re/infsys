@@ -75,7 +75,7 @@ class CurriculumAndStudentWebTest {
     void templatesAndCourseContractsWork() throws Exception {
         when(tutorContext.tutorId()).thenReturn(1L);
         when(templateService.createTemplate(1L, "Алгебра", "Курс"))
-                .thenReturn(new CourseTemplateView(3L, "Алгебра", "Курс", List.of()));
+                .thenReturn(new CourseTemplateView(3L, "Алгебра", "Курс", List.of(), List.of()));
 
         mockMvc.perform(post("/api/v1/templates")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -84,8 +84,8 @@ class CurriculumAndStudentWebTest {
                 .andExpect(jsonPath("$.id").value(3));
 
         when(templateService.archiveLesson(1L, 3L, 20L))
-                .thenReturn(new CourseTemplateView(3L, "Алгебра", "Курс", List.of(
-                        new CourseTemplateView.TemplateLessonView(20L, 0, "Тема 1", null, true))));
+                .thenReturn(new CourseTemplateView(3L, "Алгебра", "Курс", List.of(), List.of(
+                        new CourseTemplateView.TemplateLessonView(20L, 0, "Тема 1", null, true, List.of()))));
 
         mockMvc.perform(delete("/api/v1/templates/3/lessons/20"))
                 .andExpect(status().isOk())
@@ -171,11 +171,11 @@ class CurriculumAndStudentWebTest {
 
     private static StudentCourseView course(long id, String title, boolean overridden) {
         return new StudentCourseView(
-                id, 5L, 3L, title, null, overridden, false,
+                id, 5L, 3L, title, null, overridden, false, false, List.of(),
                 List.of(new StudentCourseView.StudentLessonView(
                         100L, id, 20L, 0, overridden ? "Своё" : title, null,
                         overridden, false,
-                        overridden, false, null, (short) 0, null)),
+                        overridden, false, List.of(), List.of(), null, (short) 0, null)),
                 List.of());
     }
 }

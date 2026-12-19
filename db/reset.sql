@@ -21,8 +21,11 @@ TRUNCATE TABLE
     student_lessons,
     hidden_template_lessons,
     materials,
-    lesson_materials,
     student_lesson_materials,
-    board_scenes,
+    student_lesson_hidden_materials,
+    student_lesson_material_snapshot,
+    student_course_materials,
+    template_lesson_materials,
+    template_course_materials,
     refresh_sessions
     RESTART IDENTITY CASCADE;

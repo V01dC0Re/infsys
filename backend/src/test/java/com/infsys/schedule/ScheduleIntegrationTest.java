@@ -2,6 +2,7 @@ package com.infsys.schedule;
 
 import com.infsys.common.application.ConflictException;
 import com.infsys.curriculum.application.LessonTopicSummary;
+import com.infsys.curriculum.application.CourseMaterialService;
 import com.infsys.curriculum.application.StudentCourseService;
 import com.infsys.curriculum.persistence.StudentCourse;
 import com.infsys.curriculum.persistence.StudentCourseRepository;
@@ -51,6 +52,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
         LessonCancellation.class,
         StudentService.class,
         StudentCourseService.class,
+        CourseMaterialService.class,
         LessonSummaryQueryService.class
 })
 class ScheduleIntegrationTest {

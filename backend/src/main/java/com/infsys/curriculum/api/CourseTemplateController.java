@@ -2,6 +2,7 @@ package com.infsys.curriculum.api;
 
 import com.infsys.curriculum.application.CourseTemplateService;
 import com.infsys.curriculum.application.CourseTemplateView;
+import com.infsys.curriculum.application.MaterialBriefView;
 import com.infsys.identity.application.TutorContext;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
@@ -97,6 +98,32 @@ public class CourseTemplateController {
         return toDto(service.restoreLesson(tutorContext.tutorId(), id, lessonId));
     }
 
+    /** Материалы курса-шаблона: прикрепить и открепить файл библиотеки. */
+    @PostMapping("/{id}/materials/{materialId}")
+    public TemplateDto attachMaterial(@PathVariable long id, @PathVariable long materialId) {
+        return toDto(service.attachMaterial(tutorContext.tutorId(), id, materialId));
+    }
+
+    @DeleteMapping("/{id}/materials/{materialId}")
+    public TemplateDto detachMaterial(@PathVariable long id, @PathVariable long materialId) {
+        return toDto(service.detachMaterial(tutorContext.tutorId(), id, materialId));
+    }
+
+    /** Материалы урока шаблона. */
+    @PostMapping("/{id}/lessons/{lessonId}/materials/{materialId}")
+    public TemplateDto attachLessonMaterial(@PathVariable long id,
+                                            @PathVariable long lessonId,
+                                            @PathVariable long materialId) {
+        return toDto(service.attachLessonMaterial(tutorContext.tutorId(), id, lessonId, materialId));
+    }
+
+    @DeleteMapping("/{id}/lessons/{lessonId}/materials/{materialId}")
+    public TemplateDto detachLessonMaterial(@PathVariable long id,
+                                            @PathVariable long lessonId,
+                                            @PathVariable long materialId) {
+        return toDto(service.detachLessonMaterial(tutorContext.tutorId(), id, lessonId, materialId));
+    }
+
     @PutMapping("/{id}/lessons/order")
     public TemplateDto reorderLessons(@PathVariable long id,
                                       @Valid @RequestBody ReorderLessonsRequest request) {
@@ -106,15 +133,43 @@ public class CourseTemplateController {
     private static TemplateDto toDto(CourseTemplateView view) {
         var lessons = view.lessons().stream()
                 .map(l -> new TemplateLessonDto(
-                        l.id(), l.position(), l.title(), l.description(), l.archived()))
+                        l.id(), l.position(), l.title(), l.description(), l.archived(),
+                        l.materials().stream().map(CourseTemplateController::toMaterialDto).toList()))
                 .toList();
-        return new TemplateDto(view.id(), view.title(), view.description(), lessons);
+        return new TemplateDto(
+                view.id(), view.title(), view.description(),
+                view.materials().stream().map(CourseTemplateController::toMaterialDto).toList(),
+                lessons);
+    }
+
+    static CourseMaterialDto toMaterialDto(MaterialBriefView material) {
+        return new CourseMaterialDto(
+                material.id(),
+                material.originalName(),
+                material.mimeType(),
+                material.sizeBytes(),
+                material.previewable(),
+                material.inherited());
     }
 
     public record TemplatesResponse(List<TemplateDto> templates) {
     }
 
-    public record TemplateDto(long id, String title, String description, List<TemplateLessonDto> lessons) {
+    public record TemplateDto(
+            long id,
+            String title,
+            String description,
+            List<CourseMaterialDto> materials,
+            List<TemplateLessonDto> lessons) {
+    }
+
+    public record CourseMaterialDto(
+            long id,
+            String originalName,
+            String mimeType,
+            long sizeBytes,
+            boolean previewable,
+            boolean inherited) {
     }
 
     public record TemplateLessonDto(
@@ -122,7 +177,8 @@ public class CourseTemplateController {
             int position,
             String title,
             String description,
-            boolean archived) {
+            boolean archived,
+            List<CourseMaterialDto> materials) {
     }
 
     public record SaveTemplateRequest(

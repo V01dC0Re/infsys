@@ -17,14 +17,13 @@ GET /api/v1/schedule/slots?from=...&to=...&durationMinutes=60&excludeLessonId=12
 
 | Группа | Эндпоинты |
 | --- | --- |
-| Расписание | `GET /lessons`, `POST /lessons` (опц. `courseId`, `fillUpcomingEmpty`), `POST /lessons/{id}/reschedule`, `/cancel`, `/complete`, `/swap`, `PUT /lessons/{id}/topics` |
+| Расписание | `GET /lessons`, `POST /lessons` (опц. `courseId`, `fillUpcomingEmpty`), `POST /lessons/{id}/reschedule`, `/cancel`, `/complete`, `PUT /lessons/{id}/topics` |
 | Повторяемость | `GET/POST /recurring-rules` (опц. `courseId`), `POST /recurring-rules/batch`, `POST /recurring-rules/{id}/extend`, `DELETE /recurring-rules/{id}?cancelFuture=` |
 | Подготовка | `GET /preparation?date=`, `PATCH /preparation/lessons/{lessonId}` |
 | Ученики | `GET/POST /students`, `GET/PUT/DELETE /students/{id}` |
-| Шаблоны курсов | `GET/POST /templates`, `GET/PUT/DELETE /templates/{id}`, уроки `/lessons`, `/lessons/order`, `/lessons/{id}/restore` (DELETE урока — архивация) |
-| Курсы учеников | `GET/POST /students/{id}/courses`, `PATCH/DELETE /courses/{id}`, `/courses/{id}/reset`, `/courses/{id}/sync-order`, `/courses/{id}/distribute`, уроки курса `/lessons`, `/lessons/order`, `/lessons/{id}/complete`, `/reset`, `/detach`, `/assign`, `/pair`, `/lessons/from-template` |
-| Материалы | `GET/POST /materials`, `GET /materials/{id}/file`, `DELETE /materials/{id}`, привязки `/materials/{id}/lessons/{lessonId}`, `/materials/{id}/course-lessons/{studentLessonId}`, `GET /course-lessons/{studentLessonId}/materials` |
-| Рабочее место и доска | `GET /lessons/{lessonId}/workspace`, `PUT /lessons/{lessonId}/board` |
+| Шаблоны курсов | `GET/POST /templates`, `GET/PUT/DELETE /templates/{id}`, материалы `/templates/{id}/materials/{materialId}`, `/templates/{id}/lessons/{lessonId}/materials/{materialId}`, уроки `/lessons`, `/lessons/order`, `/lessons/{id}/restore` (DELETE урока — архивация) |
+| Курсы учеников | `GET/POST /students/{id}/courses`, `PATCH/DELETE /courses/{id}`, `/courses/{id}/reset`, `/courses/{id}/sync-order`, `/courses/{id}/distribute`, материалы `/courses/{id}/materials/{materialId}`, `/courses/{id}/lessons/{lessonId}/materials/{materialId}`, уроки курса `/lessons`, `/lessons/order`, `/lessons/{id}/complete`, `/reset`, `/detach`, `/assign`, `/pair`, `/lessons/from-template` |
+| Материалы | `GET/POST /materials`, `GET /materials/{id}/file`, `DELETE /materials/{id}` — библиотека и квота; привязка к курсам и урокам курса — в шаблонах и курсах |
 
 Что пока **не** реализовано: аутентификация (демо-режим с фиксированным преподавателем).
 
@@ -49,8 +48,8 @@ com.infsys
 ├── students/                     профили учеников
 ├── schedule/                     расписание ← здесь рабочая логика
 ├── curriculum/                   шаблоны курсов и курсы учеников
-├── materials/                    метаданные файлов
-└── workspace/                    сцена доски
+├── materials/                    файлы, квоты и связи «материал — курс/урок»
+└── preparation/                  дневной чек-лист подготовки
 ```
 
 ## Поток одного запроса
@@ -129,17 +128,14 @@ com.infsys
 | `students` | `StudentProfile` |
 | `schedule` | `RecurringRule`, `Lesson` |
 | `curriculum` | `CourseTemplate`, `TemplateLesson`, `StudentCourse`, `StudentLesson`, `HiddenTemplateLesson` |
-| `materials` | `Material`, `LessonMaterial`, `StudentLessonMaterial` |
-| `workspace` | `BoardScene` |
+| `materials` | `Material`, `StudentLessonMaterial`, `StudentLessonHiddenMaterial`, `StudentLessonMaterialSnapshot`, `TemplateCourseMaterial`, `TemplateLessonMaterial`, `StudentCourseMaterial` |
 
 Особенности маппинга:
 
 - Внешние ключи хранятся **как `long`/`Long`**, без `@ManyToOne`. Нет ленивой загрузки,
   нет N+1, модули не тянут друг друга. Связи явные, через репозитории.
-- `@EmbeddedId` в `LessonMaterial` и `StudentLessonMaterial` — составные первичные ключи.
-- `BoardScene` — `lessonId` служит `@Id`; `jsonb` отображается в `JsonNode`
-  через `@JdbcTypeCode(SqlTypes.JSON)`.
-- `@Version` у `Lesson` и `BoardScene` — защита от параллельной перезаписи.
+- `@EmbeddedId` в таблицах связей материалов — составные первичные ключи.
+- `@Version` у `Lesson` — защита от параллельной перезаписи.
 - `@CreationTimestamp` у `Material` и `RefreshSession` — `created_at` заполняет Hibernate.
 
 `ddl-auto: validate` — Hibernate **не создаёт** таблицы, а сверяет маппинги со схемой
@@ -171,6 +167,9 @@ Backend на старте ничего не создаёт, поэтому по�
 | `db/migration/V5__compact_cancelled_lesson_topics.sql` | Плотные `lesson_position` при переносе тем |
 | `db/migration/V6__course_inheritance.sql` | Модель «своя структура, живой контент»: `template_lessons`, `student_courses`, `student_lessons`, `hidden_template_lessons` |
 | `db/migration/V7__drop_lesson_duration_priority_and_board_url.sql` | Убирает из урока шаблона и курса длительность, приоритет, бейдж «обновлено преподавателем» и ссылку на внешнюю доску ученика |
+| `db/migration/V8__flexible_recurrence_and_cross_course_lessons.sql` | Гибкое повторение (`recurrence_type`, `interval_value`, `days_of_week`), кросс-курсовые занятия |
+| `db/migration/V9__recurring_rule_course.sql` | Привязка правила повторения к курсу |
+| `db/migration/V10__course_materials.sql` | Дроп доски и привязок материалов к занятиям; материалы курса и урока с дельтами и снимком |
 | `db/reset.sql` | Очистка всех таблиц с `RESTART IDENTITY` (кроме `flyway_schema_history`) |
 | `db/seed.sql` | Демо-набор: 8 учеников, 4 шаблона с 14 уроками, 10 курсов, 17 занятий; только в пустую базу |
 
@@ -191,6 +190,13 @@ native-колонки (`override_*`, `snapshot_*`), `NULL` означает «н
 итоговый контент материализуется в оверлеи курсов и запланированных уроков
 (пройденные уроки уже заморожены снимком). Свой курс (без шаблона) правится и
 переименовывается как обычно; сброс к шаблону для него запрещён — наследовать неоткуда.
+
+**Материалы** крепятся к курсу и уроку курса (шаблон и курс ученика). У урока ученика —
+дельта: видны файлы урока шаблона, их можно скрыть (`student_lesson_hidden_materials`) и добавить
+свои (`student_lesson_materials`). У курса — переопределение набора целиком
+(`student_courses.override_materials`): первая правка материализует набор шаблона, сброс
+(`POST /courses/{id}/reset`) возвращает наследование. Пройденный урок фиксирует итоговый список
+снимком (`student_lesson_material_snapshot`). Логика — `curriculum/application/CourseMaterialService`.
 
 **Пройденный урок зафиксирован** (§6.4): `StudentCourseService` бросает `ConflictException`
 с кодом `LESSON_LOCKED` (409), если у урока `state = 'DONE'` пытаются изменить позицию

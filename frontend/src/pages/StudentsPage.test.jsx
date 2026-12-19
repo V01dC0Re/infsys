@@ -26,12 +26,12 @@ vi.mock('../api/client', () => ({
   addTemplateLessonsToCourse: vi.fn(),
   assignCourseLessonToClass: vi.fn(),
   pairCourseLessonsOnClass: vi.fn(),
-  swapLessons: vi.fn(),
   syncCourseOrder: vi.fn(),
-  fetchMaterials: vi.fn(),
-  fetchCourseLessonMaterials: vi.fn(),
-  attachMaterialToCourseLesson: vi.fn(),
-  detachMaterialFromCourseLesson: vi.fn(),
+  fetchMaterials: vi.fn(() => Promise.resolve({ usedBytes: 0, quotaBytes: 100, materials: [] })),
+  attachCourseMaterial: vi.fn(),
+  detachCourseMaterial: vi.fn(),
+  attachCourseLessonMaterial: vi.fn(),
+  detachCourseLessonMaterial: vi.fn(),
   getMaterialFileUrl: vi.fn((id) => `/api/v1/materials/${id}/file?download=true`),
 }))
 

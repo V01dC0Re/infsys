@@ -4,7 +4,6 @@ import com.infsys.common.application.ConflictException;
 import com.infsys.common.application.ResourceNotFoundException;
 import com.infsys.identity.application.TutorLock;
 import com.infsys.materials.domain.MaterialStatus;
-import com.infsys.materials.persistence.LessonMaterialRepository;
 import com.infsys.materials.persistence.Material;
 import com.infsys.materials.persistence.MaterialRepository;
 import com.infsys.materials.persistence.StudentLessonMaterialRepository;
@@ -20,16 +19,13 @@ import java.util.List;
 @Service
 public class MaterialPersistenceTx {
     private final MaterialRepository materials;
-    private final LessonMaterialRepository lessonMaterials;
     private final StudentLessonMaterialRepository studentLessonMaterials;
     private final TutorLock tutorLock;
 
     public MaterialPersistenceTx(MaterialRepository materials,
-                                 LessonMaterialRepository lessonMaterials,
                                  StudentLessonMaterialRepository studentLessonMaterials,
                                  TutorLock tutorLock) {
         this.materials = materials;
-        this.lessonMaterials = lessonMaterials;
         this.studentLessonMaterials = studentLessonMaterials;
         this.tutorLock = tutorLock;
     }
@@ -85,7 +81,6 @@ public class MaterialPersistenceTx {
 
     @Transactional
     public void finalizeDeletion(long materialId) {
-        lessonMaterials.deleteByIdMaterialId(materialId);
         studentLessonMaterials.deleteByIdMaterialId(materialId);
         materials.deleteById(materialId);
     }

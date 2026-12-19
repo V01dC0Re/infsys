@@ -15,18 +15,21 @@ import {
   fetchStudentCurriculum,
   fetchStudents,
   fetchTemplates,
+  attachCourseLessonMaterial,
+  attachCourseMaterial,
+  detachCourseLessonMaterial,
+  detachCourseMaterial,
   pairCourseLessonsOnClass,
   reorderCourseLessons,
   resetCourseLesson,
   resetStudentCourse,
-  swapLessons,
   syncCourseOrder,
   updateCourseLesson,
   updateStudent,
   updateStudentCourse,
 } from '../api/client'
 import AppHeader from '../components/AppHeader'
-import CourseLessonMaterials from '../components/CourseLessonMaterials'
+import LessonMaterials from '../components/LessonMaterials'
 import Icon from '../components/Icon'
 import { formatShortDateTime } from '../utils/dateTime'
 import { useLessonReorder } from '../hooks/useLessonReorder'
@@ -501,22 +504,43 @@ export default function StudentsPage() {
     })
   }
 
+  const handleAttachCourseMaterial = async (materialId) => {
+    if (!activeCourse) return
+    await run(async () => {
+      const updated = await attachCourseMaterial(activeCourse.id, materialId)
+      replaceCourseInState(updated)
+    })
+  }
+
+  const handleDetachCourseMaterial = async (materialId) => {
+    if (!activeCourse) return
+    await run(async () => {
+      const updated = await detachCourseMaterial(activeCourse.id, materialId)
+      replaceCourseInState(updated)
+    })
+  }
+
+  const handleAttachLessonMaterial = async (lessonId, materialId) => {
+    if (!activeCourse) return
+    await run(async () => {
+      const updated = await attachCourseLessonMaterial(activeCourse.id, lessonId, materialId)
+      replaceCourseInState(updated)
+    })
+  }
+
+  const handleDetachLessonMaterial = async (lessonId, materialId) => {
+    if (!activeCourse) return
+    await run(async () => {
+      const updated = await detachCourseLessonMaterial(activeCourse.id, lessonId, materialId)
+      replaceCourseInState(updated)
+    })
+  }
+
   const handleSyncCourseOrder = async () => {
     if (!activeCourse) return
     await run(async () => {
       const updated = await syncCourseOrder(activeCourse.id)
       replaceCourseInState(updated)
-    })
-  }
-
-  const handleSwapUpcoming = async (firstLesson, secondLesson) => {
-    await run(async () => {
-      await swapLessons(firstLesson.id, {
-        targetLessonId: secondLesson.id,
-        version: firstLesson.version ?? null,
-        targetVersion: secondLesson.version ?? null,
-      })
-      await loadCurriculum(selectedStudentId, activeCourse?.id ?? null)
     })
   }
 
@@ -835,6 +859,20 @@ export default function StudentsPage() {
                             </form>
                           )}
                         </div>
+
+                        <LessonMaterials
+                          materials={activeCourse.materials || []}
+                          disabled={saving || order.editing}
+                          hint={
+                            activeCourse.materialsOverridden
+                              ? 'Материалы курса: свои (заменяют набор шаблона)'
+                              : activeCourse.templateId
+                                ? 'Материалы курса наследуются из шаблона'
+                                : null
+                          }
+                          onAttach={handleAttachCourseMaterial}
+                          onDetach={handleDetachCourseMaterial}
+                        />
 
                         {activeCourse.newTemplateLessons.length > 0 && (
                           <div className="assign-controls">
@@ -1239,10 +1277,17 @@ export default function StudentsPage() {
                                       </div>
 
                                       {openMaterialsLessonId === lesson.id && (
-                                        <CourseLessonMaterials
-                                          studentLessonId={lesson.id}
-                                          locked={lesson.completed}
+                                        <LessonMaterials
+                                          materials={lesson.materials || []}
+                                          hiddenMaterials={lesson.hiddenMaterials || []}
+                                          readOnly={lesson.completed}
                                           disabled={saving || order.editing}
+                                          onAttach={(materialId) =>
+                                            handleAttachLessonMaterial(lesson.id, materialId)
+                                          }
+                                          onDetach={(materialId) =>
+                                            handleDetachLessonMaterial(lesson.id, materialId)
+                                          }
                                         />
                                       )}
                                     </>
@@ -1295,15 +1340,9 @@ export default function StudentsPage() {
                 <section className="card">
                   <div className="section-head">
                     <h2>Предстоящие занятия ({currentCurriculum.upcomingLessons.length})</h2>
-                    {currentCurriculum.upcomingLessons.length > 1 && (
-                      <span className="card-hint">
-                        «⇄ Со следующим» меняет местами темы, материалы, чек-лист и доску.
-                      </span>
-                    )}
                   </div>
                   <ul className="upcoming-swap-list">
-                    {currentCurriculum.upcomingLessons.map((les, index) => {
-                      const nextLes = currentCurriculum.upcomingLessons[index + 1]
+                    {currentCurriculum.upcomingLessons.map((les) => {
                       const topics = les.topics || []
                       return (
                         <li key={les.id} className="upcoming-swap-row">
@@ -1322,17 +1361,6 @@ export default function StudentsPage() {
                               </div>
                             )}
                           </div>
-                          {nextLes && (
-                            <button
-                              type="button"
-                              className="ghost-button"
-                              onClick={() => handleSwapUpcoming(les, nextLes)}
-                              disabled={saving}
-                              title="Поменять содержимое местами со следующим занятием"
-                            >
-                              ⇄ Со следующим
-                            </button>
-                          )}
                         </li>
                       )
                     })}

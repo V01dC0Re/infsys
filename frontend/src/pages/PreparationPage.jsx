@@ -193,9 +193,6 @@ export default function PreparationPage() {
                         {lesson.completedCount} / 4
                       </span>
                     </div>
-                    <Link to={`/lessons/${lesson.id}`} className="ghost-button link-button">
-                      Рабочее место и доска →
-                    </Link>
                   </div>
 
                   {lesson.topics && lesson.topics.length > 0 ? (

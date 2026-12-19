@@ -12,7 +12,6 @@
     "lint": "eslint src"
   },
   "dependencies": {
-    "@excalidraw/excalidraw": "^0.17.6",
     "@fullcalendar/daygrid": "^6.1.15",
     "@fullcalendar/interaction": "^6.1.15",
     "@fullcalendar/react": "^6.1.15",

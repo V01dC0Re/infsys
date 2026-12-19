@@ -1,18 +1,13 @@
 package com.infsys.materials.application;
 
 import com.infsys.common.application.ResourceNotFoundException;
-import com.infsys.curriculum.application.StudentCourseService;
 import com.infsys.materials.application.MaterialView.MaterialLibraryView;
-import com.infsys.materials.application.MaterialView.WorkspaceMaterialView;
 import com.infsys.materials.domain.MaterialStatus;
-import com.infsys.materials.persistence.LessonMaterial;
-import com.infsys.materials.persistence.LessonMaterialRepository;
 import com.infsys.materials.persistence.LocalMaterialStorage;
 import com.infsys.materials.persistence.Material;
 import com.infsys.materials.persistence.MaterialRepository;
 import com.infsys.materials.persistence.StudentLessonMaterial;
 import com.infsys.materials.persistence.StudentLessonMaterialRepository;
-import com.infsys.schedule.application.LessonSummaryQueryService;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.Resource;
 import org.springframework.stereotype.Service;
@@ -22,50 +17,24 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.ArrayList;
-import java.util.Collection;
-import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
-import java.util.Set;
-import java.util.function.Function;
-import java.util.stream.Collectors;
 
 @Service
 public class MaterialService {
     private static final long MAX_FILE_BYTES = 50L * 1024 * 1024;
-    private static final Set<String> PREVIEWABLE_MIMES = Set.of(
-            "application/pdf",
-            "image/jpeg",
-            "image/png",
-            "text/plain",
-            "text/markdown");
-
     private final MaterialRepository materials;
-    private final LessonMaterialRepository lessonMaterials;
-    private final StudentLessonMaterialRepository studentLessonMaterials;
     private final MaterialPersistenceTx persistenceTx;
     private final LocalMaterialStorage storage;
-    private final LessonSummaryQueryService lessonQueryService;
-    private final StudentCourseService courseService;
     private final long quotaBytes;
 
     public MaterialService(MaterialRepository materials,
-                           LessonMaterialRepository lessonMaterials,
-                           StudentLessonMaterialRepository studentLessonMaterials,
                            MaterialPersistenceTx persistenceTx,
                            LocalMaterialStorage storage,
-                           LessonSummaryQueryService lessonQueryService,
-                           StudentCourseService courseService,
                            @Value("${app.materials.quota-bytes:1073741824}") long quotaBytes) {
         this.materials = materials;
-        this.lessonMaterials = lessonMaterials;
-        this.studentLessonMaterials = studentLessonMaterials;
         this.persistenceTx = persistenceTx;
         this.storage = storage;
-        this.lessonQueryService = lessonQueryService;
-        this.courseService = courseService;
         this.quotaBytes = quotaBytes;
     }
 
@@ -144,99 +113,6 @@ public class MaterialService {
         persistenceTx.finalizeDeletion(materialId);
     }
 
-    @Transactional
-    public void attachToLesson(long tutorId, long materialId, long lessonId) {
-        requireReadyOwned(tutorId, materialId);
-        lessonQueryService.requireOwned(tutorId, lessonId);
-        var key = new LessonMaterial.Key(lessonId, materialId);
-        if (!lessonMaterials.existsById(key)) {
-            lessonMaterials.save(new LessonMaterial(lessonId, materialId));
-        }
-    }
-
-    @Transactional
-    public void detachFromLesson(long tutorId, long materialId, long lessonId) {
-        requireOwnedAnyStatus(tutorId, materialId);
-        lessonQueryService.requireOwned(tutorId, lessonId);
-        var key = new LessonMaterial.Key(lessonId, materialId);
-        if (lessonMaterials.existsById(key)) {
-            lessonMaterials.deleteById(key);
-        }
-    }
-
-    @Transactional
-    public void attachToCourseLesson(long tutorId, long materialId, long studentLessonId) {
-        requireReadyOwned(tutorId, materialId);
-        courseService.requireOwnedCourseLesson(tutorId, studentLessonId);
-        var key = new StudentLessonMaterial.Key(studentLessonId, materialId);
-        if (!studentLessonMaterials.existsById(key)) {
-            studentLessonMaterials.save(new StudentLessonMaterial(studentLessonId, materialId));
-        }
-    }
-
-    @Transactional
-    public void detachFromCourseLesson(long tutorId, long materialId, long studentLessonId) {
-        requireOwnedAnyStatus(tutorId, materialId);
-        courseService.requireOwnedCourseLesson(tutorId, studentLessonId);
-        var key = new StudentLessonMaterial.Key(studentLessonId, materialId);
-        if (studentLessonMaterials.existsById(key)) {
-            studentLessonMaterials.deleteById(key);
-        }
-    }
-
-    @Transactional(readOnly = true)
-    public List<MaterialView> listForCourseLesson(long tutorId, long studentLessonId) {
-        courseService.requireOwnedCourseLesson(tutorId, studentLessonId);
-        var ids = studentLessonMaterials.findByIdStudentLessonId(studentLessonId).stream()
-                .map(link -> link.getId().getMaterialId())
-                .toList();
-        if (ids.isEmpty()) {
-            return List.of();
-        }
-        return materials.findByOwnerIdAndIdIn(tutorId, ids).stream()
-                .filter(m -> m.getStatus() == MaterialStatus.READY)
-                .map(MaterialService::toView)
-                .toList();
-    }
-
-    @Transactional(readOnly = true)
-    public List<WorkspaceMaterialView> getMaterialsForLessonWorkspace(long tutorId,
-                                                                       long lessonId,
-                                                                       Collection<Long> studentLessonIds) {
-        var sourcesByMaterialId = new LinkedHashMap<Long, Set<String>>();
-        for (var link : lessonMaterials.findByIdLessonId(lessonId)) {
-            sourcesByMaterialId.computeIfAbsent(link.getId().getMaterialId(), ignored -> new LinkedHashSet<>())
-                    .add("LESSON");
-        }
-        if (studentLessonIds != null && !studentLessonIds.isEmpty()) {
-            for (var link : studentLessonMaterials.findByIdStudentLessonIdIn(studentLessonIds)) {
-                sourcesByMaterialId.computeIfAbsent(link.getId().getMaterialId(), ignored -> new LinkedHashSet<>())
-                        .add("COURSE_LESSON");
-            }
-        }
-        if (sourcesByMaterialId.isEmpty()) {
-            return List.of();
-        }
-        var byId = materials.findByOwnerIdAndIdIn(tutorId, sourcesByMaterialId.keySet()).stream()
-                .filter(m -> m.getStatus() == MaterialStatus.READY)
-                .collect(Collectors.toMap(Material::getId, Function.identity()));
-
-        var result = new ArrayList<WorkspaceMaterialView>();
-        for (var entry : sourcesByMaterialId.entrySet()) {
-            var material = byId.get(entry.getKey());
-            if (material != null) {
-                result.add(new WorkspaceMaterialView(
-                        material.getId(),
-                        material.getOriginalName(),
-                        material.getMimeType(),
-                        material.getSizeBytes(),
-                        isPreviewable(material.getMimeType()),
-                        List.copyOf(entry.getValue())));
-            }
-        }
-        return result;
-    }
-
     private void cleanupFailedUpload(Material reserved, Path tempFile) {
         storage.deleteTempQuietly(tempFile);
         if (reserved != null) {
@@ -260,7 +136,7 @@ public class MaterialService {
     }
 
     private static boolean isPreviewable(String mimeType) {
-        return mimeType != null && PREVIEWABLE_MIMES.contains(mimeType.toLowerCase(Locale.ROOT));
+        return MaterialPreview.isPreviewable(mimeType);
     }
 
     private static String sanitizeFilename(String raw) {

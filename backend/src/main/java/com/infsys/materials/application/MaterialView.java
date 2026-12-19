@@ -20,12 +20,5 @@ public record MaterialView(
             List<MaterialView> materials) {
     }
 
-    public record WorkspaceMaterialView(
-            long id,
-            String originalName,
-            String mimeType,
-            long sizeBytes,
-            boolean previewable,
-            List<String> sources) {
-    }
+
 }

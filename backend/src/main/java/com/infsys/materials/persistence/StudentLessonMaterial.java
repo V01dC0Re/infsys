@@ -5,20 +5,27 @@ import jakarta.persistence.*;
 import java.io.Serializable;
 import java.util.Objects;
 
-/** Материалы урока ученика (StudentLessonMaterial, M:N). */
+/**
+ * Свои материалы урока ученика (StudentLessonMaterial, M:N): файлы, которые
+ * добавлены поверх унаследованных из шаблона.
+ */
 @Entity
 @Table(name = "student_lesson_materials")
 public class StudentLessonMaterial {
     @EmbeddedId
     private Key id;
+    @Column(nullable = false)
+    private int position;
 
     protected StudentLessonMaterial() {}
 
-    public StudentLessonMaterial(long studentLessonId, long materialId) {
+    public StudentLessonMaterial(long studentLessonId, long materialId, int position) {
         this.id = new Key(studentLessonId, materialId);
+        this.position = position;
     }
 
     public Key getId() { return id; }
+    public int getPosition() { return position; }
 
     @Embeddable
     public static class Key implements Serializable {

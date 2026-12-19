@@ -20,6 +20,8 @@ public class StudentCourse {
     private Long templateId;
     private String overrideTitle;
     private String overrideDescription;
+    /** {@code null/false} — материалы курса наследуются из шаблона. */
+    private Boolean overrideMaterials;
 
     protected StudentCourse() {}
 
@@ -33,9 +35,12 @@ public class StudentCourse {
     public Long getTemplateId() { return templateId; }
     public String getOverrideTitle() { return overrideTitle; }
     public String getOverrideDescription() { return overrideDescription; }
+    public boolean isMaterialsOverridden() { return Boolean.TRUE.equals(overrideMaterials); }
 
     public void overrideTitle(String value) { this.overrideTitle = value; }
     public void overrideDescription(String value) { this.overrideDescription = value; }
     public void resetTitle() { this.overrideTitle = null; }
     public void resetDescription() { this.overrideDescription = null; }
+    public void overrideMaterials(boolean value) { this.overrideMaterials = value ? Boolean.TRUE : null; }
+    public void resetMaterials() { this.overrideMaterials = null; }
 }

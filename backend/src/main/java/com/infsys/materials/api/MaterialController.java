@@ -47,22 +47,13 @@ public class MaterialController {
 
     @PostMapping(value = "/materials", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ResponseEntity<MaterialDto> upload(
-            @RequestParam("file") MultipartFile file,
-            @RequestParam(required = false) Long lessonId,
-            @RequestParam(required = false) Long studentLessonId) throws IOException {
-        var tutorId = tutorContext.tutorId();
+            @RequestParam("file") MultipartFile file) throws IOException {
         var created = service.upload(
-                tutorId,
+                tutorContext.tutorId(),
                 file.getOriginalFilename(),
                 file.getContentType(),
                 file.getSize(),
                 file.getInputStream());
-        if (lessonId != null) {
-            service.attachToLesson(tutorId, created.id(), lessonId);
-        }
-        if (studentLessonId != null) {
-            service.attachToCourseLesson(tutorId, created.id(), studentLessonId);
-        }
         return ResponseEntity.status(HttpStatus.CREATED).body(toDto(created));
     }
 
@@ -88,38 +79,6 @@ public class MaterialController {
         service.deleteMaterial(tutorContext.tutorId(), id);
     }
 
-    @PostMapping("/materials/{id}/lessons/{lessonId}")
-    @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void attachToLesson(@PathVariable long id, @PathVariable long lessonId) {
-        service.attachToLesson(tutorContext.tutorId(), id, lessonId);
-    }
-
-    @DeleteMapping("/materials/{id}/lessons/{lessonId}")
-    @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void detachFromLesson(@PathVariable long id, @PathVariable long lessonId) {
-        service.detachFromLesson(tutorContext.tutorId(), id, lessonId);
-    }
-
-    @GetMapping("/course-lessons/{studentLessonId}/materials")
-    public CourseLessonMaterialsResponse listForCourseLesson(@PathVariable long studentLessonId) {
-        var items = service.listForCourseLesson(tutorContext.tutorId(), studentLessonId).stream()
-                .map(MaterialController::toDto)
-                .toList();
-        return new CourseLessonMaterialsResponse(items);
-    }
-
-    @PostMapping("/materials/{id}/course-lessons/{studentLessonId}")
-    @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void attachToCourseLesson(@PathVariable long id, @PathVariable long studentLessonId) {
-        service.attachToCourseLesson(tutorContext.tutorId(), id, studentLessonId);
-    }
-
-    @DeleteMapping("/materials/{id}/course-lessons/{studentLessonId}")
-    @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void detachFromCourseLesson(@PathVariable long id, @PathVariable long studentLessonId) {
-        service.detachFromCourseLesson(tutorContext.tutorId(), id, studentLessonId);
-    }
-
     private static MaterialDto toDto(MaterialView view) {
         return new MaterialDto(
                 view.id(),
@@ -132,9 +91,6 @@ public class MaterialController {
     }
 
     public record MaterialLibraryResponse(long usedBytes, long quotaBytes, List<MaterialDto> materials) {
-    }
-
-    public record CourseLessonMaterialsResponse(List<MaterialDto> materials) {
     }
 
     public record MaterialDto(

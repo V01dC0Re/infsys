@@ -34,12 +34,13 @@ class CourseTemplateServiceTest {
     @Mock private com.infsys.curriculum.persistence.StudentLessonRepository courseLessons;
     @Mock private UserAccountRepository accounts;
     @Mock private TutorLock tutorLock;
+    @Mock private com.infsys.curriculum.application.CourseMaterialService courseMaterials;
 
     private CourseTemplateService service;
 
     @BeforeEach
     void setUp() {
-        service = new CourseTemplateService(templates, lessons, courses, courseLessons, accounts, tutorLock);
+        service = new CourseTemplateService(templates, lessons, courses, courseLessons, accounts, tutorLock, courseMaterials);
     }
 
     @Test

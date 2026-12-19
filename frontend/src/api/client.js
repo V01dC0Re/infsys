@@ -93,12 +93,6 @@ export function completeLesson(id, { version }) {
   })
 }
 
-export function swapLessons(id, { targetLessonId, version = null, targetVersion = null }) {
-  return request(`/lessons/${id}/swap`, {
-    method: 'POST',
-    body: JSON.stringify({ targetLessonId, version, targetVersion }),
-  })
-}
 
 // ---------- Ученики ----------
 
@@ -393,15 +387,9 @@ export function fetchMaterials() {
   return request('/materials')
 }
 
-export function uploadMaterial({ file, lessonId = null, studentLessonId = null }) {
+export function uploadMaterial({ file }) {
   const formData = new FormData()
   formData.append('file', file)
-  if (lessonId != null) {
-    formData.append('lessonId', String(lessonId))
-  }
-  if (studentLessonId != null) {
-    formData.append('studentLessonId', String(studentLessonId))
-  }
   return request('/materials', {
     method: 'POST',
     body: formData,
@@ -414,30 +402,42 @@ export function deleteMaterial(materialId) {
   })
 }
 
-export function attachMaterialToLesson(materialId, lessonId) {
-  return request(`/materials/${materialId}/lessons/${lessonId}`, {
+export function attachTemplateMaterial(templateId, materialId) {
+  return request(`/templates/${templateId}/materials/${materialId}`, { method: 'POST' })
+}
+
+export function detachTemplateMaterial(templateId, materialId) {
+  return request(`/templates/${templateId}/materials/${materialId}`, { method: 'DELETE' })
+}
+
+export function attachTemplateLessonMaterial(templateId, lessonId, materialId) {
+  return request(`/templates/${templateId}/lessons/${lessonId}/materials/${materialId}`, {
     method: 'POST',
   })
 }
 
-export function detachMaterialFromLesson(materialId, lessonId) {
-  return request(`/materials/${materialId}/lessons/${lessonId}`, {
+export function detachTemplateLessonMaterial(templateId, lessonId, materialId) {
+  return request(`/templates/${templateId}/lessons/${lessonId}/materials/${materialId}`, {
     method: 'DELETE',
   })
 }
 
-export function fetchCourseLessonMaterials(studentLessonId) {
-  return request(`/course-lessons/${studentLessonId}/materials`)
+export function attachCourseMaterial(courseId, materialId) {
+  return request(`/courses/${courseId}/materials/${materialId}`, { method: 'POST' })
 }
 
-export function attachMaterialToCourseLesson(materialId, studentLessonId) {
-  return request(`/materials/${materialId}/course-lessons/${studentLessonId}`, {
+export function detachCourseMaterial(courseId, materialId) {
+  return request(`/courses/${courseId}/materials/${materialId}`, { method: 'DELETE' })
+}
+
+export function attachCourseLessonMaterial(courseId, lessonId, materialId) {
+  return request(`/courses/${courseId}/lessons/${lessonId}/materials/${materialId}`, {
     method: 'POST',
   })
 }
 
-export function detachMaterialFromCourseLesson(materialId, studentLessonId) {
-  return request(`/materials/${materialId}/course-lessons/${studentLessonId}`, {
+export function detachCourseLessonMaterial(courseId, lessonId, materialId) {
+  return request(`/courses/${courseId}/lessons/${lessonId}/materials/${materialId}`, {
     method: 'DELETE',
   })
 }
@@ -452,17 +452,4 @@ export async function fetchMaterialBlob(materialId) {
     throw await parseErrorResponse(response)
   }
   return response.blob()
-}
-
-// ---------- Рабочее место урока и доска ----------
-
-export function fetchLessonWorkspace(lessonId) {
-  return request(`/lessons/${lessonId}/workspace`)
-}
-
-export function saveLessonBoard(lessonId, { version, sceneData }) {
-  return request(`/lessons/${lessonId}/board`, {
-    method: 'PUT',
-    body: JSON.stringify({ version, sceneData }),
-  })
 }

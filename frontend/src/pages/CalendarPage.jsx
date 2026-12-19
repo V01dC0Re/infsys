@@ -10,7 +10,6 @@ import {
   fetchRecurringRules,
   fetchStudents,
   findSlots,
-  swapLessons,
 } from '../api/client'
 import AppHeader from '../components/AppHeader'
 import Icon from '../components/Icon'
@@ -47,10 +46,6 @@ export default function CalendarPage() {
   const [ruleBusyId, setRuleBusyId] = useState(null)
   const [confirmDeleteRuleId, setConfirmDeleteRuleId] = useState(null)
   const [ruleNotice, setRuleNotice] = useState('')
-  const [swapMode, setSwapMode] = useState(false)
-  const [swapSource, setSwapSource] = useState(null)
-  const [swapBusy, setSwapBusy] = useState(false)
-  const [swapMessage, setSwapMessage] = useState('')
 
   const [createDraft, setCreateDraft] = useState(null)
   const [selectedLesson, setSelectedLesson] = useState(null)
@@ -130,9 +125,6 @@ export default function CalendarPage() {
     const lessonEvents = lessons.map((lesson) => {
       const meta = LESSON_STATUS_META[lesson.status] || LESSON_STATUS_META.SCHEDULED
       const classes = ['lesson-event', meta.eventClass]
-      if (swapSource && swapSource.id === lesson.id) {
-        classes.push('lesson-swap-selected')
-      }
       return {
         id: `lesson-${lesson.id}`,
         start: lesson.startAt,
@@ -156,7 +148,7 @@ export default function CalendarPage() {
       : []
 
     return [...lessonEvents, ...slotEvents]
-  }, [lessons, slots, showFreeSlots, swapSource])
+  }, [lessons, slots, showFreeSlots])
 
   const go = (direction) => {
     const api = calendarRef.current?.getApi()
@@ -176,46 +168,6 @@ export default function CalendarPage() {
     base.setMinutes(0, 0, 0)
     base.setHours(base.getHours() + 1)
     setCreateDraft({ start: base, slotEnd: null, source: 'click' })
-  }
-
-  const handleLessonClickInSwapMode = async (clickedLesson) => {
-    const isMutable = clickedLesson.status === 'SCHEDULED' || clickedLesson.status === 'RESCHEDULED'
-    if (!isMutable) {
-      setError('Менять местами можно только запланированные или перенесённые занятия')
-      return
-    }
-    if (!swapSource) {
-      setError('')
-      setSwapMessage('')
-      setSwapSource(clickedLesson)
-      return
-    }
-    if (swapSource.id === clickedLesson.id) {
-      setSwapSource(null)
-      return
-    }
-    if (swapSource.studentId !== clickedLesson.studentId) {
-      setError('Выберите второе занятие того же ученика')
-      return
-    }
-
-    setSwapBusy(true)
-    setError('')
-    try {
-      await swapLessons(swapSource.id, {
-        targetLessonId: clickedLesson.id,
-        version: swapSource.version,
-        targetVersion: clickedLesson.version,
-      })
-      setSwapSource(null)
-      setSwapMode(false)
-      setSwapMessage('Занятия поменялись местами: перенесены темы, материалы, чек-лист и доска.')
-      refreshCalendar()
-    } catch (requestError) {
-      setError(requestError.message)
-    } finally {
-      setSwapBusy(false)
-    }
   }
 
   const handleExtendRule = async (ruleId) => {
@@ -457,20 +409,6 @@ export default function CalendarPage() {
                   День
                 </button>
               </div>
-              <button
-                type="button"
-                className={swapMode ? 'chip chip-active' : 'ghost-button'}
-                onClick={() => {
-                  setError('')
-                  setSwapMessage('')
-                  setSwapSource(null)
-                  setSwapMode((prev) => !prev)
-                }}
-                disabled={swapBusy}
-                title="Поменять местами темы, материалы и доску двух занятий одного ученика"
-              >
-                <Icon name="swap" size={14} /> {swapMode ? 'Выйти из обмена' : 'Поменять местами'}
-              </button>
               <button type="button" className="primary-button" onClick={openDefaultCreate}>
                 + Занятие
               </button>
@@ -480,27 +418,6 @@ export default function CalendarPage() {
             </div>
           </div>
 
-          {swapMode && (
-            <div className="swap-banner">
-              <span>
-                {swapSource
-                  ? `Выбрано: ${swapSource.studentName}. Нажмите на второе занятие этого ученика для обмена.`
-                  : 'Режим обмена: нажмите на первое занятие, затем на второе занятие того же ученика.'}
-              </span>
-              <button
-                type="button"
-                className="ghost-button"
-                onClick={() => {
-                  setSwapMode(false)
-                  setSwapSource(null)
-                }}
-              >
-                Отмена
-              </button>
-            </div>
-          )}
-
-          {swapMessage && <p className="interval-preview">{swapMessage}</p>}
           {error && <p className="alert">{error}</p>}
 
           <div className="calendar-shell">
@@ -529,23 +446,17 @@ export default function CalendarPage() {
                 setTitle(info.view.title)
               }}
               dateClick={(info) => {
-                if (swapMode) return
                 setCreateDraft({ start: info.date, slotEnd: null, source: 'click' })
               }}
               select={(info) => {
-                if (swapMode) return
                 calendarRef.current?.getApi().unselect()
                 setCreateDraft({ start: info.start, slotEnd: info.end, source: 'drag-select' })
               }}
               eventClick={(info) => {
                 const { kind, lesson, slot } = info.event.extendedProps
                 if (kind === 'lesson') {
-                  if (swapMode) {
-                    handleLessonClickInSwapMode(lesson)
-                  } else {
-                    setSelectedLesson(lesson)
-                  }
-                } else if (kind === 'free-slot' && !swapMode) {
+                  setSelectedLesson(lesson)
+                } else if (kind === 'free-slot') {
                   setCreateDraft({ start: slot.startAt, slotEnd: slot.endAt, source: 'free-slot' })
                 }
               }}

@@ -1,6 +1,7 @@
 package com.infsys.curriculum.api;
 
 import com.infsys.curriculum.application.LessonTopicSummary;
+import com.infsys.curriculum.application.MaterialBriefView;
 import com.infsys.curriculum.application.StudentCourseService;
 import com.infsys.curriculum.application.StudentCourseView;
 import com.infsys.identity.application.TutorContext;
@@ -144,6 +145,34 @@ public class StudentCourseController {
         return toCourseDto(service.reorderLessons(tutorContext.tutorId(), courseId, request.lessonIds()));
     }
 
+    /** Материалы курса ученика: первая правка включает переопределение набора шаблона. */
+    @PostMapping("/courses/{courseId}/materials/{materialId}")
+    public CourseDto attachMaterial(@PathVariable long courseId, @PathVariable long materialId) {
+        return toCourseDto(service.attachMaterial(tutorContext.tutorId(), courseId, materialId));
+    }
+
+    @DeleteMapping("/courses/{courseId}/materials/{materialId}")
+    public CourseDto detachMaterial(@PathVariable long courseId, @PathVariable long materialId) {
+        return toCourseDto(service.detachMaterial(tutorContext.tutorId(), courseId, materialId));
+    }
+
+    /** Материалы урока курса: свой файл добавляется, унаследованный — скрывается. */
+    @PostMapping("/courses/{courseId}/lessons/{lessonId}/materials/{materialId}")
+    public CourseDto attachLessonMaterial(@PathVariable long courseId,
+                                          @PathVariable long lessonId,
+                                          @PathVariable long materialId) {
+        return toCourseDto(service.attachLessonMaterial(
+                tutorContext.tutorId(), courseId, lessonId, materialId));
+    }
+
+    @DeleteMapping("/courses/{courseId}/lessons/{lessonId}/materials/{materialId}")
+    public CourseDto detachLessonMaterial(@PathVariable long courseId,
+                                          @PathVariable long lessonId,
+                                          @PathVariable long materialId) {
+        return toCourseDto(service.detachLessonMaterial(
+                tutorContext.tutorId(), courseId, lessonId, materialId));
+    }
+
     @PostMapping("/courses/{courseId}/lessons/{lessonId}/complete")
     public CourseDto completeLesson(@PathVariable long courseId, @PathVariable long lessonId) {
         return toCourseDto(service.completeLesson(tutorContext.tutorId(), courseId, lessonId));
@@ -211,6 +240,8 @@ public class StudentCourseController {
                         l.descriptionOverridden(),
                         l.completed(),
                         l.removedFromTemplate(),
+                        l.materials().stream().map(CourseTemplateController::toMaterialDto).toList(),
+                        l.hiddenMaterials().stream().map(CourseTemplateController::toMaterialDto).toList(),
                         l.lessonId(),
                         l.lessonPosition(),
                         l.assignedLesson() != null ? toLessonBriefDto(l.assignedLesson()) : null))
@@ -227,6 +258,8 @@ public class StudentCourseController {
                 view.description(),
                 view.titleOverridden(),
                 view.descriptionOverridden(),
+                view.materialsOverridden(),
+                view.materials().stream().map(CourseTemplateController::toMaterialDto).toList(),
                 lessons,
                 newLessons);
     }
@@ -267,6 +300,8 @@ public class StudentCourseController {
             String description,
             boolean titleOverridden,
             boolean descriptionOverridden,
+            boolean materialsOverridden,
+            List<CourseTemplateController.CourseMaterialDto> materials,
             List<CourseLessonDto> lessons,
             List<NewTemplateLessonDto> newTemplateLessons) {
     }
@@ -282,6 +317,8 @@ public class StudentCourseController {
             boolean descriptionOverridden,
             boolean completed,
             boolean removedFromTemplate,
+            List<CourseTemplateController.CourseMaterialDto> materials,
+            List<CourseTemplateController.CourseMaterialDto> hiddenMaterials,
             Long lessonId,
             short lessonPosition,
             LessonBriefDto assignedLesson) {

@@ -224,6 +224,53 @@ INSERT INTO student_lessons
      NULL, NULL);
 
 -- ---------------------------------------------------------------------
+-- 8. Материалы: библиотека, привязка к курсам и урокам, наследование
+--
+-- Файлы в этом наборе — только метаданные: демо-скрипт не кладёт блобы
+-- в хранилище. Метаданные показывают модель:
+--   * шаблон курса 1 и его уроки 1–2 имеют материалы;
+--   * курс 1 переопределяет набор курса (override_materials), курс 3
+--     наследует материалы шаблона;
+--   * урок 3 курса 1 скрывает один файл шаблона, у пройденных уроков 1–2
+--     список зафиксирован снимком.
+-- ---------------------------------------------------------------------
+INSERT INTO materials (id, owner_id, original_name, storage_key, mime_type, size_bytes, status) VALUES
+    (1, 1, 'Конспект: линейные уравнения.pdf', 'seed-linear-equations.pdf', 'application/pdf', 245760, 'READY'),
+    (2, 1, 'Памятка: дискриминант.txt',        'seed-discriminant.txt',    'text/plain',      2048,   'READY'),
+    (3, 1, 'Разбор: метод интервалов.pdf',     'seed-intervals.pdf',       'application/pdf', 180224, 'READY'),
+    (4, 1, 'Своя подборка задач.txt',          'seed-own-tasks.txt',       'text/plain',      4096,   'READY');
+
+-- Материалы курса-шаблона «Алгебра: базовый курс» (id 1).
+INSERT INTO template_course_materials (template_id, material_id, position) VALUES
+    (1, 1, 0),
+    (1, 2, 1);
+
+-- Материалы уроков шаблона.
+INSERT INTO template_lesson_materials (template_lesson_id, material_id, position) VALUES
+    (1, 1, 0),
+    (2, 2, 0),
+    (3, 3, 0);
+
+-- Курс 1 (Анна, алгебра) переопределяет набор материалов курса.
+UPDATE student_courses SET override_materials = true WHERE id = 1;
+INSERT INTO student_course_materials (course_id, material_id, position) VALUES
+    (1, 4, 0);
+
+-- Урок 4 курса 1 — свой урок: материал добавлен ученику.
+INSERT INTO student_lesson_materials (student_lesson_id, material_id, position) VALUES
+    (4, 4, 0);
+
+-- Урок 3 курса 1 скрывает унаследованный «Разбор: метод интервалов».
+INSERT INTO student_lesson_hidden_materials (student_lesson_id, material_id) VALUES
+    (3, 3);
+
+-- Пройденные уроки 1 и 2 курса 1: список зафиксирован снимком.
+INSERT INTO student_lesson_material_snapshot
+    (student_lesson_id, material_id, position, inherited) VALUES
+    (1, 1, 0, true),
+    (2, 2, 0, true);
+
+-- ---------------------------------------------------------------------
 -- 8. Сброс последовательностей после явных идентификаторов
 -- ---------------------------------------------------------------------
 SELECT setval(pg_get_serial_sequence('user_accounts',     'id'), (SELECT max(id) FROM user_accounts));
@@ -234,5 +281,6 @@ SELECT setval(pg_get_serial_sequence('student_courses',   'id'), (SELECT max(id)
 SELECT setval(pg_get_serial_sequence('student_lessons',   'id'), (SELECT max(id) FROM student_lessons));
 SELECT setval(pg_get_serial_sequence('lessons',           'id'), (SELECT max(id) FROM lessons));
 SELECT setval(pg_get_serial_sequence('recurring_rules',   'id'), (SELECT max(id) FROM recurring_rules));
+SELECT setval(pg_get_serial_sequence('materials',         'id'), (SELECT max(id) FROM materials));
 
 DROP TABLE IF EXISTS seed_day;

@@ -16,6 +16,8 @@ public record StudentCourseView(
         String description,
         boolean titleOverridden,
         boolean descriptionOverridden,
+        boolean materialsOverridden,
+        List<MaterialBriefView> materials,
         List<StudentLessonView> lessons,
         List<TemplateLessonView> newTemplateLessons) {
 
@@ -30,6 +32,8 @@ public record StudentCourseView(
             boolean descriptionOverridden,
             boolean completed,
             boolean removedFromTemplate,
+            List<MaterialBriefView> materials,
+            List<MaterialBriefView> hiddenMaterials,
             Long lessonId,
             short lessonPosition,
             LessonBrief assignedLesson) {

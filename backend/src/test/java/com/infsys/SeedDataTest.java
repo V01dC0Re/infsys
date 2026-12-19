@@ -169,7 +169,6 @@ class SeedDataTest {
             assertThat(scalar(statement, """
                     select count(*) from information_schema.columns
                      where table_schema = '%s' and data_type = 'jsonb'
-                       and table_name <> 'board_scenes'
                     """.formatted(schema))).isZero();
         }
     }
