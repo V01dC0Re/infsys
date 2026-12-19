@@ -103,14 +103,32 @@ describe('styles.css: событие в календаре не выходит �
     expect(ruleBody('.calendar-shell .fc-event-main')).toContain('overflow: hidden')
   })
 
-  it('имя ученика не вытесняет темы', () => {
+  it('имя ученика занимает первую строку и не вылезает за карточку', () => {
     const name = ruleBody('.fc-lesson-name')
     expect(name).toContain('min-width: 0')
+    expect(name).toContain('white-space: nowrap')
     expect(name).toContain('text-overflow: ellipsis')
   })
 
-  it('статус скрывается на коротких событиях', () => {
-    expect(css).toContain('@container (max-height: 60px)')
+  it('на коротких событиях темы прячутся, имя остаётся', () => {
     expect(css).toContain('container-type: size')
+    expect(css).toContain('@container (max-height: 26px)')
+  })
+
+  it('темы обрезаются по целым строкам, а не посреди букв', () => {
+    // Первое вхождение .fc-lesson-text — внутри @container, базовое правило ниже.
+    const start = css.indexOf('.fc-lesson-text {\n  flex:')
+    expect(start).toBeGreaterThan(-1)
+    const topics = css.slice(start, css.indexOf('}', start))
+    expect(topics).toContain('max-height: 12px')
+    expect(topics).toContain('line-height: 1.2')
+    expect(topics).toContain('overflow: hidden')
+    expect(css).toContain('@container (min-height: 40px)')
+  })
+
+  it('головной строки со временем и статусом больше нет', () => {
+    expect(ruleBody('.fc-lesson-head')).toBeNull()
+    expect(ruleBody('.fc-lesson-state')).toBeNull()
+    expect(ruleBody('.fc-lesson-repeat')).toBeNull()
   })
 })

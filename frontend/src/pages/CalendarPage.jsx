@@ -470,20 +470,13 @@ export default function CalendarPage() {
                     </div>
                   )
                 }
+                // Первая строка — только имя ученика, ниже — темы занятия.
+                // Время, статус и признак повтора уходят в подсказку: время
+                // читается по сетке, статус — по цвету карточки.
                 const topics = lesson?.topics || []
-                const meta = LESSON_STATUS_META[lesson?.status] || LESSON_STATUS_META.SCHEDULED
                 return (
                   <div className="fc-custom-lesson">
-                    <div className="fc-lesson-head">
-                      <span className="fc-event-time">{arg.timeText}</span>
-                      {lesson?.recurringRuleId != null && (
-                        <span className="fc-lesson-repeat" title="Повторяющееся занятие">
-                          <Icon name="repeat" size={11} />
-                        </span>
-                      )}
-                      <strong className="fc-lesson-name">{lesson?.studentName}</strong>
-                      <span className="fc-lesson-state">{meta.label}</span>
-                    </div>
+                    <strong className="fc-lesson-name">{lesson?.studentName}</strong>
                     {topics.length > 0 && (
                       <div className="fc-lesson-text">
                         {topics.map((t) => (t.courseTitle ? `${t.courseTitle}: ${t.title}` : t.title)).join(' · ')}
@@ -497,10 +490,14 @@ export default function CalendarPage() {
                 if (kind === 'free-slot') {
                   info.el.title = `Свободно ${minutes} мин — нажмите, чтобы создать занятие`
                 } else if (lesson) {
+                  const meta = LESSON_STATUS_META[lesson.status] || LESSON_STATUS_META.SCHEDULED
                   const topicsText = (lesson.topics || []).map((t) => t.title).join(', ')
-                  info.el.title = topicsText
-                    ? `${lesson.studentName} (${topicsText})`
-                    : lesson.studentName
+                  const lines = [`${info.timeText} · ${meta.label}`]
+                  if (lesson.recurringRuleId != null) {
+                    lines.push('Повторяющееся занятие')
+                  }
+                  lines.push(topicsText ? `${lesson.studentName}: ${topicsText}` : lesson.studentName)
+                  info.el.title = lines.join('\n')
                 }
               }}
             />

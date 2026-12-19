@@ -574,9 +574,18 @@ button {
   border-radius: 6px;
   box-shadow: none;
   cursor: pointer;
-  /* Событие становится контейнером, чтобы ниже можно было прятать лишнее
-     в зависимости от фактической высоты блока. */
+  /* Событие становится контейнером, чтобы прятать темы по фактической
+     высоте блока (см. @container ниже). */
   container-type: size;
+}
+
+/* Короткий урок (полчаса): на вторую строку не остаётся даже одной
+   целой строки текста — показываем только имя, темы остаются в подсказке.
+   Высота контейнера — content-box карточки (без рамки и отступов). */
+@container (max-height: 26px) {
+  .fc-lesson-text {
+    display: none;
+  }
 }
 
 .calendar-shell .fc-event.free-slot {
@@ -657,63 +666,47 @@ button {
   overflow: hidden;
 }
 
-.fc-lesson-head {
-  display: flex;
-  align-items: baseline;
-  gap: 5px;
-  flex: none;
-  min-width: 0;
-  line-height: 1.15;
-}
-
-.fc-lesson-head .fc-event-time {
-  flex: none;
-}
-
-/* Имя сжимается и обрезается многоточием: иначе длинное ФИО вытесняет
-   темы и вылезает за карточку. */
+/* Карточка занятия: имя ученика — единственное в первой строке, темы — ниже. */
 .fc-lesson-name {
-  flex: 1 1 auto;
+  flex: none;
   min-width: 0;
   font-weight: 600;
+  line-height: 1.15;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
-.fc-lesson-state {
-  flex: none;
-  font-size: 9px;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.02em;
-  opacity: 0.75;
-}
-
-/* Короткий урок (полчаса и меньше): подпись статуса не помещается и
-   вытесняет темы. Статус остаётся в цвете блока и в title-подсказке. */
-@container (max-height: 60px) {
-  .fc-lesson-state {
-    display: none;
-  }
-}
-
-.fc-lesson-topics {
-  font-size: 10px;
-  line-height: 1.2;
-  opacity: 0.88;
-}
-
-/* Темы занимают всю оставшуюся высоту события и обрезаются по строке,
-   а не посреди буквы. */
+/* Темы обрезаются по целым строкам: высота кратна line-height (12px), иначе
+   снизу торчала половина букв следующей строки. Сколько строк помещается,
+   решает высота карточки (@container ниже; шкала — content-box события). */
 .fc-lesson-text {
-  flex: 1 1 auto;
-  min-height: 0;
+  flex: 0 0 auto;
+  min-width: 0;
+  max-height: 12px;
   overflow: hidden;
   font-size: 10px;
   line-height: 1.2;
   opacity: 0.88;
   overflow-wrap: anywhere;
+}
+
+@container (min-height: 40px) {
+  .fc-lesson-text {
+    max-height: 24px;
+  }
+}
+
+@container (min-height: 68px) {
+  .fc-lesson-text {
+    max-height: 48px;
+  }
+}
+
+@container (min-height: 98px) {
+  .fc-lesson-text {
+    max-height: 84px;
+  }
 }
 
 .calendar-shell .fc-event-time {
@@ -1521,13 +1514,6 @@ button {
   gap: 6px;
   font-size: 12px;
   color: var(--ink-soft);
-}
-
-.fc-lesson-repeat {
-  display: inline-flex;
-  align-items: center;
-  flex-shrink: 0;
-  opacity: 0.85;
 }
 
 /* ---------- подготовка, материалы и рабочее место ---------- */
