@@ -17,6 +17,7 @@ export default function LessonMaterials({
   hiddenMaterials = [],
   readOnly = false,
   disabled = false,
+  editing = false,
   hint = null,
   onAttach,
   onDetach,
@@ -64,12 +65,16 @@ export default function LessonMaterials({
     run(() => onDetach(materialId))
   }
 
+  const hasAttachControls = !readOnly && editing && available.length > 0
+  const hasContent = hint || materials.length > 0 || hiddenMaterials.length > 0 || hasAttachControls
+  if (!hasContent) {
+    return <MaterialPreviewModal material={preview} onClose={() => setPreview(null)} />
+  }
+
   return (
     <div className="course-materials-box">
       {hint && <p className="empty-note">{hint}</p>}
-      {materials.length === 0 ? (
-        <p className="empty-note">Материалы не прикреплены.</p>
-      ) : (
+      {materials.length > 0 && (
         <ul className="course-materials-list">
           {materials.map((item) => (
             <li key={item.id} className="course-material-item">
@@ -147,7 +152,7 @@ export default function LessonMaterials({
         </div>
       )}
 
-      {!readOnly && available.length > 0 && (
+      {!readOnly && editing && available.length > 0 && (
         <div className="assign-controls">
           <select
             value={selectedId}

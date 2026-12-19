@@ -862,6 +862,7 @@ export default function StudentsPage() {
 
                         <LessonMaterials
                           materials={activeCourse.materials || []}
+                          editing={renamingCourse}
                           disabled={saving || order.editing}
                           hint={
                             activeCourse.materialsOverridden
@@ -1050,6 +1051,19 @@ export default function StudentsPage() {
                                           onChange={(e) => setEditLessonDescription(e.target.value)}
                                         />
                                       </label>
+                                      <LessonMaterials
+                                        materials={lesson.materials || []}
+                                        hiddenMaterials={lesson.hiddenMaterials || []}
+                                        readOnly={lesson.completed}
+                                        editing
+                                        disabled={saving || order.editing}
+                                        onAttach={(materialId) =>
+                                          handleAttachLessonMaterial(lesson.id, materialId)
+                                        }
+                                        onDetach={(materialId) =>
+                                          handleDetachLessonMaterial(lesson.id, materialId)
+                                        }
+                                      />
                                       <div className="modal-actions">
                                         <button
                                           type="button"

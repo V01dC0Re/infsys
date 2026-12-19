@@ -8,7 +8,7 @@ import org.springframework.security.web.SecurityFilterChain;
 
 /**
  * Демо-режим: API открыт без аутентификации.
- * Перед защитой проекта сюда добавляется проверка JWT из architecture.tex.
+ * Перед защитой проекта сюда добавляется проверка JWT.
  */
 @Configuration
 public class SecurityConfig {

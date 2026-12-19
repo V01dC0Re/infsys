@@ -36,7 +36,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * Модель «курс ученика: своя структура, живой контент»
- * (docs/course-inheritance.md) против реального PostgreSQL.
+ * (см. AGENTS.md) против реального PostgreSQL.
  *
  * <p>Покрывает алгоритмы §4 и каждый инвариант §6.
  */

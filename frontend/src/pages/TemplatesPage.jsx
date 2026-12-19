@@ -462,6 +462,7 @@ export default function TemplatesPage() {
                 <LessonMaterials
                   materials={selected.materials || []}
                   disabled={saving}
+                  editing={editingTemplate}
                   hint="Материалы курса: видны всем ученикам, чьи курсы назначены из шаблона"
                   onAttach={handleAttachTemplateMaterial}
                   onDetach={handleDetachTemplateMaterial}
@@ -577,6 +578,17 @@ export default function TemplatesPage() {
                                 onChange={(e) => setEditLessonDescription(e.target.value)}
                               />
                             </label>
+                            <LessonMaterials
+                              materials={lesson.materials || []}
+                              editing
+                              disabled={saving}
+                              onAttach={(materialId) =>
+                                handleAttachLessonMaterial(lesson.id, materialId)
+                              }
+                              onDetach={(materialId) =>
+                                handleDetachLessonMaterial(lesson.id, materialId)
+                              }
+                            />
                             <div className="modal-actions">
                               <button
                                 type="button"
