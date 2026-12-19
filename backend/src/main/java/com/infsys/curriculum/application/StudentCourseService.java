@@ -197,6 +197,7 @@ public class StudentCourseService {
                                                  long courseId,
                                                  String title,
                                                  String description) {
+        tutorLock.lock(tutorId);
         var course = requireOwnedCourse(tutorId, courseId);
         if (title != null) {
             course.overrideTitle(CourseTemplateService.normalizeRequired(title, "Укажите название курса"));
@@ -215,6 +216,7 @@ public class StudentCourseService {
      */
     @Transactional
     public StudentCourseView resetCourseContent(long tutorId, long courseId) {
+        tutorLock.lock(tutorId);
         var course = requireOwnedCourse(tutorId, courseId);
         requireOverridable(course.getTemplateId(), "у курса нет шаблона");
         course.resetTitle();

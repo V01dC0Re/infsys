@@ -1,6 +1,5 @@
 package com.infsys.schedule;
 
-import com.infsys.common.application.ConflictException;
 import com.infsys.curriculum.application.LessonTopicSummary;
 import com.infsys.curriculum.application.CourseMaterialService;
 import com.infsys.curriculum.application.StudentCourseService;
@@ -111,18 +110,18 @@ class ScheduleIntegrationTest {
     }
 
     @Test
-    void rejectsBufferOverlapInService() {
+    void rejectsBufferOverlapOnCreateLessonViaTrigger() {
         var tutorId = accounts.save(new UserAccount(UUID.randomUUID() + "@example.test", "hash")).getId();
         var studentId = students.save(new StudentProfile(tutorId, "Анна")).getId();
         var day1 = Instant.now().truncatedTo(ChronoUnit.MINUTES).plus(1, ChronoUnit.DAYS);
 
         lessonService.createLesson(tutorId, studentId, day1, day1.plus(1, ChronoUnit.HOURS));
 
+        // Дубля проверки в Java нет: конфликт отсекает триггер и приходит как PZ001.
         assertThatThrownBy(() -> lessonService.createLesson(
                 tutorId, studentId, day1.plus(62, ChronoUnit.MINUTES), day1.plus(122, ChronoUnit.MINUTES)))
-                .isInstanceOf(ConflictException.class)
-                .extracting(e -> ((ConflictException) e).getCode())
-                .isEqualTo("SLOT_CONFLICT");
+                .isInstanceOf(JpaSystemException.class)
+                .satisfies(exception -> assertThat(sqlStateOf(exception)).isEqualTo("PZ001"));
     }
 
     @Test

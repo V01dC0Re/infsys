@@ -28,8 +28,8 @@ describe('Icon', () => {
   })
 
   it('названия значков уникальны и не пусты', () => {
-    // Все значки, которые используются в интерфейсе.
-    const names = ['edit', 'trash', 'restore', 'reset', 'detach', 'unassign', 'rename']
+    // Все значки, которые есть в наборе и используются в интерфейсе.
+    const names = ['edit', 'trash', 'restore', 'reset', 'detach', 'unassign', 'rename', 'file', 'upload']
     for (const name of names) {
       const { container, unmount } = render(<Icon name={name} />)
       expect(container.querySelectorAll('path, rect').length).toBeGreaterThan(0)

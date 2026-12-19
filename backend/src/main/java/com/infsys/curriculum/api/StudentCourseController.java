@@ -1,7 +1,6 @@
 package com.infsys.curriculum.api;
 
 import com.infsys.curriculum.application.LessonTopicSummary;
-import com.infsys.curriculum.application.MaterialBriefView;
 import com.infsys.curriculum.application.StudentCourseService;
 import com.infsys.curriculum.application.StudentCourseView;
 import com.infsys.identity.application.TutorContext;
@@ -196,7 +195,7 @@ public class StudentCourseController {
                                          @PathVariable long lessonId,
                                          @RequestBody AssignClassRequest request) {
         return toCourseDto(service.assignLessonToClass(
-                tutorContext.tutorId(), courseId, lessonId, request.lessonId()));
+                tutorContext.tutorId(), courseId, lessonId, request.classLessonId()));
     }
 
     @PostMapping("/courses/{courseId}/lessons/{lessonId}/pair")
@@ -204,7 +203,7 @@ public class StudentCourseController {
                                   @PathVariable long lessonId,
                                   @Valid @RequestBody PairClassRequest request) {
         return toCourseDto(service.pairAdjacentLessons(
-                tutorContext.tutorId(), courseId, lessonId, request.lessonId()));
+                tutorContext.tutorId(), courseId, lessonId, request.classLessonId()));
     }
 
     @PutMapping("/lessons/{lessonId}/topics")
@@ -397,10 +396,10 @@ public class StudentCourseController {
             Long beforeLessonId) {
     }
 
-    public record AssignClassRequest(Long lessonId) {
+    public record AssignClassRequest(Long classLessonId) {
     }
 
-    public record PairClassRequest(@NotNull(message = "Выберите занятие") Long lessonId) {
+    public record PairClassRequest(@NotNull(message = "Выберите занятие") Long classLessonId) {
     }
 
     public record AssignCourseLessonsRequest(

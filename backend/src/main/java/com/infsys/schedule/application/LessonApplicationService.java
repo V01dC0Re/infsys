@@ -75,12 +75,11 @@ public class LessonApplicationService {
                                    Long courseId,
                                    boolean fillUpcomingEmpty) {
         scheduleService.validateInterval(startAt, endAt);
-        var tutor = scheduleService.lockTutor(tutorId);
+        scheduleService.lockTutor(tutorId);
         var student = studentService.requireOwned(tutorId, studentId);
         if (courseId != null) {
             courseService.requireOwnedCourseForStudent(tutorId, studentId, courseId);
         }
-        scheduleService.ensureSlotAvailable(tutorId, tutor.getBufferMinutes(), startAt, endAt, null);
 
         var saved = lessons.saveAndFlush(new Lesson(tutorId, studentId, startAt, endAt));
         if (courseId != null) {
@@ -116,7 +115,7 @@ public class LessonApplicationService {
                                        Instant startAt,
                                        Instant endAt) {
         scheduleService.validateInterval(startAt, endAt);
-        var tutor = scheduleService.lockTutor(tutorId);
+        scheduleService.lockTutor(tutorId);
         var lesson = requireOwnedLesson(tutorId, lessonId);
 
         if (lesson.getStatus() == LessonStatus.COMPLETED) {
@@ -127,7 +126,6 @@ public class LessonApplicationService {
         }
         requireMatchingVersion(lesson, expectedVersion);
 
-        scheduleService.ensureSlotAvailable(tutorId, tutor.getBufferMinutes(), startAt, endAt, lessonId);
         lesson.setInterval(startAt, endAt);
         lesson.setStatus(LessonStatus.RESCHEDULED);
 

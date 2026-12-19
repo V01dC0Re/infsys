@@ -7,6 +7,7 @@ import {
 } from '../api/client'
 import {
   WEEKDAYS,
+  browserTimeZone,
   buildIsoInterval,
   diffMinutes,
   formatRecurrenceSummary,
@@ -384,6 +385,7 @@ export default function LessonCreateModal({
                   daysOfWeek: [],
                   dayOfWeek: dayValue,
                   localTime: slot.time,
+                  timezone: browserTimeZone(),
                   durationMinutes: Number(slot.duration),
                   startsOn: block.date,
                   endsOn: block.endsOn || null,
@@ -411,6 +413,7 @@ export default function LessonCreateModal({
                   ? block.daysOfWeek[0]
                   : isoDayOfWeekFromDateInput(block.date),
               localTime: block.time,
+              timezone: browserTimeZone(),
               durationMinutes: Number(block.duration),
               startsOn: block.date,
               endsOn: block.endsOn || null,

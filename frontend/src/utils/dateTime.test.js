@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  browserTimeZone,
   buildIsoInterval,
   diffMinutes,
   formatTimeRange,
@@ -54,5 +55,14 @@ describe('getLocalDayRangeIso', () => {
     const { from, to } = getLocalDayRangeIso('2026-07-01')
     expect(diffMinutes(from, to)).toBe(24 * 60)
     expect(new Date(from).getHours()).toBe(0)
+  })
+})
+
+describe('browserTimeZone', () => {
+  it('возвращает IANA-идентификатор пояса браузера', () => {
+    const zone = browserTimeZone()
+    expect(typeof zone).toBe('string')
+    expect(zone.length).toBeGreaterThan(0)
+    expect(Intl.DateTimeFormat().resolvedOptions().timeZone).toBe(zone)
   })
 })

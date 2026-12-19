@@ -125,16 +125,6 @@ public class MaterialService {
         }
     }
 
-    private void requireReadyOwned(long tutorId, long materialId) {
-        materials.findByIdAndOwnerIdAndStatus(materialId, tutorId, MaterialStatus.READY)
-                .orElseThrow(() -> new ResourceNotFoundException("Материал не найден: " + materialId));
-    }
-
-    private void requireOwnedAnyStatus(long tutorId, long materialId) {
-        materials.findByIdAndOwnerId(materialId, tutorId)
-                .orElseThrow(() -> new ResourceNotFoundException("Материал не найден: " + materialId));
-    }
-
     private static boolean isPreviewable(String mimeType) {
         return MaterialPreview.isPreviewable(mimeType);
     }

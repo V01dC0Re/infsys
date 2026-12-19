@@ -148,6 +148,7 @@ describe('LessonCreateModal', () => {
           recurrenceType: 'WEEKLY',
           daysOfWeek: [1],
           localTime: '16:00',
+          timezone: expect.any(String),
           durationMinutes: 60,
         }),
         expect.objectContaining({
@@ -155,6 +156,7 @@ describe('LessonCreateModal', () => {
           recurrenceType: 'WEEKLY',
           daysOfWeek: [3],
           localTime: '18:30',
+          timezone: expect.any(String),
           durationMinutes: 60,
         }),
       ])

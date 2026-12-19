@@ -32,7 +32,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -100,8 +99,6 @@ class LessonApplicationServiceTest {
         when(accounts.findByIdForUpdate(TUTOR_ID)).thenReturn(Optional.of(tutor));
         when(studentService.requireOwned(TUTOR_ID, STUDENT_ID))
                 .thenReturn(new StudentSummary(STUDENT_ID, "Анна", "Иванова", null));
-        when(lessons.findOverlappingLessons(eq(TUTOR_ID), anyCollection(),
-                eq(start.minusSeconds(300)), eq(end.plusSeconds(300)))).thenReturn(List.of());
         when(lessons.saveAndFlush(any(Lesson.class))).thenAnswer(invocation -> {
             Lesson saved = invocation.getArgument(0);
             ReflectionTestUtils.setField(saved, "id", 200L);
@@ -118,25 +115,6 @@ class LessonApplicationServiceTest {
     }
 
     @Test
-    void createLessonRejectsBufferOverlapWithSlotConflict() {
-        var start = at(5, 11, 2);
-        var end = at(5, 12, 2);
-        var existing = lesson(101L, STUDENT_ID, at(5, 10, 0), at(5, 11, 0), LessonStatus.SCHEDULED, 0);
-        when(accounts.findByIdForUpdate(TUTOR_ID)).thenReturn(Optional.of(tutor));
-        when(studentService.requireOwned(TUTOR_ID, STUDENT_ID))
-                .thenReturn(new StudentSummary(STUDENT_ID, "Анна", null, null));
-        when(lessons.findOverlappingLessons(eq(TUTOR_ID), anyCollection(),
-                eq(start.minusSeconds(300)), eq(end.plusSeconds(300)))).thenReturn(List.of(existing));
-
-        assertThatThrownBy(() -> service.createLesson(TUTOR_ID, STUDENT_ID, start, end))
-                .isInstanceOf(ConflictException.class)
-                .extracting(e -> ((ConflictException) e).getCode())
-                .isEqualTo("SLOT_CONFLICT");
-
-        verify(lessons, never()).saveAndFlush(any());
-    }
-
-    @Test
     void createLessonRejectsUnownedStudent() {
         when(accounts.findByIdForUpdate(TUTOR_ID)).thenReturn(Optional.of(tutor));
         when(studentService.requireOwned(TUTOR_ID, 999L))
@@ -147,14 +125,12 @@ class LessonApplicationServiceTest {
     }
 
     @Test
-    void rescheduleLessonMovesIntervalAndIgnoresSelfOverlap() {
+    void rescheduleLessonMovesIntervalAndKeepsTopics() {
         var current = lesson(101L, STUDENT_ID, at(5, 10, 0), at(5, 11, 0), LessonStatus.SCHEDULED, 0);
         var newStart = at(5, 10, 30);
         var newEnd = at(5, 11, 30);
         when(accounts.findByIdForUpdate(TUTOR_ID)).thenReturn(Optional.of(tutor));
         when(lessons.findByIdAndTutorId(101L, TUTOR_ID)).thenReturn(Optional.of(current));
-        when(lessons.findOverlappingLessons(eq(TUTOR_ID), anyCollection(),
-                eq(newStart.minusSeconds(300)), eq(newEnd.plusSeconds(300)))).thenReturn(List.of(current));
         when(lessons.saveAndFlush(current)).thenAnswer(invocation -> {
             ReflectionTestUtils.setField(current, "version", 1);
             return current;

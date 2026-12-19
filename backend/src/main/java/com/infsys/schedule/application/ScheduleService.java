@@ -49,6 +49,13 @@ public class ScheduleService {
         }
     }
 
+    /**
+     * Проверка «свободно ли время» для генерации повторяющихся серий: там
+     * конфликт нужно поймать и просто пропустить занятую дату, а ошибку
+     * триггера внутри той же транзакции поймать нельзя — PostgreSQL обрывает
+     * транзакцию на первой же ошибке. Обычные создание и перенос занятия эту
+     * проверку не вызывают: их отсекает триггер {@code check_lesson_overlap}.
+     */
     @Transactional(readOnly = true, noRollbackFor = ConflictException.class)
     public void ensureSlotAvailable(long tutorId,
                                     int bufferMinutes,

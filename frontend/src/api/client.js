@@ -268,14 +268,14 @@ export function addTemplateLessonsToCourse(courseId, templateLessonIds, beforeLe
 export function assignCourseLessonToClass(courseId, lessonId, classId) {
   return request(`/courses/${courseId}/lessons/${lessonId}/assign`, {
     method: 'POST',
-    body: JSON.stringify({ lessonId: classId }),
+    body: JSON.stringify({ classLessonId: classId }),
   })
 }
 
 export function pairCourseLessonsOnClass(courseId, lessonId, classId) {
   return request(`/courses/${courseId}/lessons/${lessonId}/pair`, {
     method: 'POST',
-    body: JSON.stringify({ lessonId: classId }),
+    body: JSON.stringify({ classLessonId: classId }),
   })
 }
 

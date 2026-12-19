@@ -9,6 +9,20 @@ function pad2(value) {
   return String(value).padStart(2, '0')
 }
 
+/**
+ * Часовой пояс браузера в виде IANA-идентификатора. Все поля ввода и
+ * календарь работают с настенным временем браузера, поэтому повторяющиеся
+ * правила должны считаться в том же поясе, а не в серверном по умолчанию.
+ * Фоллбэк — пояс backend по умолчанию (app.time-zone).
+ */
+export function browserTimeZone() {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || 'Europe/Moscow'
+  } catch {
+    return 'Europe/Moscow'
+  }
+}
+
 export function toLocalDateInput(value) {
   const date = value instanceof Date ? value : new Date(value)
   return `${date.getFullYear()}-${pad2(date.getMonth() + 1)}-${pad2(date.getDate())}`
