@@ -35,7 +35,7 @@ docker exec -i infsys-postgres psql -U infsys -d infsys < db/seed.sql
 
 ## Структура и конвенции
 
-Backend: модули `common, identity, students, schedule, curriculum, preparation, materials`,
+Backend: модули `common, identity, students, schedule, curriculum, preparation, materials, mcp`,
 в каждом `api / application / domain / persistence`. Контроллер тонкий, `@Transactional` и правила —
 в `application`, чистая логика без Spring — в `domain`, сущности и репозитории — в `persistence`.
 Внешние ключи хранятся как `long/Long` без `@ManyToOne`; связи через репозитории.
@@ -57,20 +57,45 @@ Frontend: HTTP только через `api/client.js`; иконки из `Icon.
 
 ## Схема и API
 
-- Схема — только Flyway `V1…V10`. Применённые миграции не переписывать; изменение — новый `V11__*.sql`.
+- Схема — только Flyway `V1…V11`. Применённые миграции не переписывать; изменение — новый `V12__*.sql`.
   `ddl-auto: validate`: сущности и схема должны совпадать (snake_case).
 - Пересечения уроков и каскадный сдвиг тем — в БД: триггер `check_lesson_overlap` (SQLSTATE `PZ001`
   → `409 SLOT_CONFLICT`) и функция `cancel_lesson_and_reassign`; не дублировать в Java. Единственное
   исключение — `ScheduleService.ensureSlotAvailable`: его вызывает только генерация повторяющихся серий,
   чтобы поймать конфликт и пропустить занятую дату (ошибку триггера внутри транзакции не поймать —
   PostgreSQL её обрывает). Создание и перенос занятия проверку не вызывают, их отсекает триггер.
-- Ошибки: `{code, message, fieldErrors}` из `ApiExceptionHandler`. `ConflictException` даёт 409 с доменным
+- Ошибки: `{code, message, fieldErrors}` из `ApiExceptionHandler`; перевод исключений в код и сообщение
+  живёт в `common/application/ApiErrors` и общий для REST и MCP. `ConflictException` даёт 409 с доменным
   кодом; конкурентные правки — через `@Version` урока (`VERSION_CONFLICT`).
 - Аутентификации нет: `SecurityConfig` открыт, `TutorContext` берёт демо-преподавателя `demo@example.test`.
   Слой под JWT намеренно оставлен заделом и мёртвым не считается: `identity/persistence/RefreshSession`,
   `RefreshSessionRepository`, таблица `refresh_sessions`, блок `app.auth.*` в `application.yml`.
+  Исключение — MCP-эндпоинт `/mcp`: у него собственная bearer-авторизация по токенам `mcp_tokens`,
+  не зависящая от браузера (см. раздел «MCP-сервер»).
 - Часовой пояс `Europe/Moscow`, рабочий день и буфер — в `application.yml`; параметры переопределяются
   env-переменными (`DB_*`, `APP_*`, `MATERIALS_*`).
+
+## MCP-сервер
+
+- Эндпоинт `/mcp` — Streamable HTTP на официальном MCP Java SDK 2.2.1 (`mcp-core` + `mcp-json-jackson2`).
+  Spring AI не подключать: актуальная ветка требует Spring Boot 4, а проект на 3.3.5 / Java 17.
+  Транспорт и сборка сервера — в `mcp/api/McpServerConfig` (сервлет + фильтр на `/mcp`).
+- Авторизация независима от браузера: только `Authorization: Bearer mcp_…`. Открытый токен показывается
+  один раз, в `mcp_tokens` лежит SHA-256 хеш и префикс для списка. Токен бессрочный; отзыв — `revoked`
+  через `PATCH /api/v1/mcp/tokens/{id}`, проверка выполняется на каждом запросе. Владелец токена и набор
+  его прав кладутся в `McpTransportContext` запроса; на `SecurityContext`/`TutorContext` внутри обработчика
+  инструмента не полагаться (поток может быть не тот).
+- Инструменты — тонкие адаптеры над application-сервисами в `mcp/application/McpToolCatalog`: новый
+  инструмент описывается там же (имя, русские title/description, JSON Schema, группа `READ`/`WRITE`,
+  Jakarta-валидация аргументов) и автоматически появляется в `GET /api/v1/mcp/tools` для страницы `/mcp`.
+  Доменные правила (владение, пересечения, версии, заморозка `DONE`) не дублировать.
+- Набор инструментов хранится у токена (`allowed_tools` через запятую в `mcp_tokens`); `tools/list`
+  фильтруется `McpSyncListFilter` по правам токена, `tools/call` дополнительно отвечает `TOOL_NOT_ENABLED`.
+  Write-инструменты принимают актуальную `version` занятия; ошибки возвращаются JSON-текстом
+  `{code, message, fieldErrors}` через `ApiErrors`.
+- UI: страница `/mcp` («MCP») — создание/редактирование/отзыв/удаление токенов, пресеты «Только чтение»
+  (по умолчанию) и «Полный доступ», одноразовый показ токена и сниппет конфига клиента.
+  `GET /api/v1/mcp/tokens` секреты не отдаёт.
 
 ## Доменные инварианты
 
