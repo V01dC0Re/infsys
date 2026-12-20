@@ -1925,3 +1925,214 @@ button {
   border: 1px solid var(--line);
   border-radius: 8px;
 }
+
+/* ---------- MCP-доступ ---------- */
+
+.mcp-created {
+  background: var(--accent-soft);
+  border-color: #c5dae7;
+}
+
+.mcp-created h2 {
+  color: var(--accent);
+}
+
+.mcp-token-line {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.mcp-token-value,
+.mcp-token-prefix {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+.mcp-token-value {
+  flex: 1 1 260px;
+  min-width: 0;
+  padding: 9px 11px;
+  font-size: 12px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  overflow-wrap: anywhere;
+  word-break: break-all;
+}
+
+.mcp-config-snippet {
+  margin: 0;
+  padding: 12px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12px;
+  line-height: 1.5;
+  color: #e8eef2;
+  background: var(--ink);
+  border-radius: 10px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.mcp-presets {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.mcp-presets .card-hint {
+  margin: 0;
+}
+
+.mcp-selected-count {
+  margin-left: auto;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.mcp-tool-groups {
+  display: grid;
+  gap: 14px;
+}
+
+.mcp-tool-group h3 {
+  margin: 0 0 2px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink-soft);
+}
+
+.mcp-tool-group .card-hint {
+  margin: 0 0 8px;
+}
+
+.mcp-tool-list {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mcp-tool-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 12px;
+  background: var(--canvas);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  cursor: pointer;
+}
+
+.mcp-tool-item input {
+  margin-top: 2px;
+  flex: none;
+}
+
+.mcp-tool-body {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+
+.mcp-tool-title {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+}
+
+.mcp-tool-name {
+  font-size: 11px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.mcp-tool-desc {
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--ink-soft);
+  overflow-wrap: anywhere;
+}
+
+.mcp-tokens-list {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mcp-token-card {
+  display: grid;
+  gap: 10px;
+  padding: 14px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+
+.mcp-token-card-revoked {
+  background: var(--canvas);
+}
+
+.mcp-token-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.mcp-token-title {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+}
+
+.mcp-token-title strong {
+  overflow-wrap: anywhere;
+}
+
+.mcp-token-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.mcp-token-prefix {
+  font-size: 12px;
+  color: var(--ink-soft);
+}
+
+.mcp-token-tools {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.mcp-token-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.mcp-inline-confirm {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--ink-soft);
+}

@@ -132,3 +132,11 @@ describe('styles.css: событие в календаре не выходит �
     expect(ruleBody('.fc-lesson-repeat')).toBeNull()
   })
 })
+
+describe('styles.css: MCP-доступ', () => {
+  it('длинный токен и пример конфигурации переносятся, а не вылезают за карточку', () => {
+    expect(ruleBody('.mcp-token-value')).toContain('overflow-wrap: anywhere')
+    expect(ruleBody('.mcp-config-snippet')).toContain('overflow-wrap: anywhere')
+    expect(ruleBody('.mcp-tool-desc')).toContain('overflow-wrap: anywhere')
+  })
+})

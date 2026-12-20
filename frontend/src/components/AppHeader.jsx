@@ -44,6 +44,12 @@ export default function AppHeader({ subtitle, bufferMinutes, workDay }) {
           >
             Материалы
           </NavLink>
+          <NavLink
+            to="/mcp"
+            className={({ isActive }) => (isActive ? 'nav-link nav-link-active' : 'nav-link')}
+          >
+            MCP
+          </NavLink>
         </nav>
       </div>
 

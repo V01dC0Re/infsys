@@ -453,3 +453,33 @@ export async function fetchMaterialBlob(materialId) {
   }
   return response.blob()
 }
+
+// ---------- MCP-доступ ----------
+
+export function fetchMcpTools() {
+  return request('/mcp/tools')
+}
+
+export function fetchMcpTokens() {
+  return request('/mcp/tokens')
+}
+
+export function createMcpToken(payload) {
+  return request('/mcp/tokens', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  })
+}
+
+export function updateMcpToken(id, payload) {
+  return request(`/mcp/tokens/${id}`, {
+    method: 'PATCH',
+    body: JSON.stringify(payload),
+  })
+}
+
+export function deleteMcpToken(id) {
+  return request(`/mcp/tokens/${id}`, {
+    method: 'DELETE',
+  })
+}
