@@ -1,0 +1,250 @@
+package com.infsys.mcp;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.infsys.identity.persistence.UserAccount;
+import com.infsys.identity.persistence.UserAccountRepository;
+import com.infsys.students.persistence.StudentProfile;
+import com.infsys.students.persistence.StudentProfileRepository;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.web.client.TestRestTemplate;
+import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.http.HttpEntity;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.time.Instant;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
+import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+/**
+ * Сквозная проверка MCP-эндпоинта на живом Tomcat: bearer-авторизация,
+ * выдача только разрешённых токеном инструментов, вызовы чтения/записи
+ * через application-сервисы и отзыв токена.
+ */
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
+        "spring.datasource.url=${PERSISTENCE_TEST_DB_URL}",
+        "spring.datasource.username=${PERSISTENCE_TEST_DB_USERNAME:infsys}",
+        "spring.datasource.password=${PERSISTENCE_TEST_DB_PASSWORD:infsys}",
+        "app.demo-tutor-email=mcp-it@example.test"
+})
+@EnabledIfEnvironmentVariable(named = "PERSISTENCE_TEST_DB_URL", matches = "jdbc:postgresql:.+")
+class McpIntegrationTest {
+    private static final String TUTOR_EMAIL = "mcp-it@example.test";
+
+    @Autowired private UserAccountRepository accounts;
+    @Autowired private StudentProfileRepository students;
+    @Autowired private TestRestTemplate restTemplate;
+    @Autowired private ObjectMapper objectMapper;
+    @LocalServerPort private int port;
+
+    private final HttpClient http = HttpClient.newHttpClient();
+    private long tutorId;
+    private long studentId;
+
+    @BeforeEach
+    void seedTutorAndStudent() {
+        tutorId = accounts.findByEmail(TUTOR_EMAIL)
+                .orElseGet(() -> accounts.save(new UserAccount(TUTOR_EMAIL, "hash")))
+                .getId();
+        studentId = students.save(new StudentProfile(tutorId, "Ученик-" + UUID.randomUUID())).getId();
+    }
+
+    @Test
+    void readOnlyTokenListsAndCallsOnlyAllowedTools() throws Exception {
+        var token = createToken("Только чтение", List.of("list_students"));
+
+        assertThat(postMcp(null, null, """
+                {"jsonrpc":"2.0","id":1,"method":"initialize","params":{
+                  "protocolVersion":"2025-06-18","capabilities":{},
+                  "clientInfo":{"name":"integration-test","version":"1.0"}
+                }}
+                """).statusCode()).isEqualTo(401);
+
+        var session = initialize(token, "2025-06-18");
+        assertThat(session.statusCode()).isEqualTo(200);
+        assertThat(session.headers().firstValue("Mcp-Session-Id")).isPresent();
+        var sessionId = session.headers().firstValue("Mcp-Session-Id").orElseThrow();
+
+        var names = listTools(token, sessionId);
+        assertThat(names).containsExactly("list_students");
+
+        var studentsResult = callTool(token, sessionId, "list_students", Map.of());
+        assertThat(studentsResult.path("isError").asBoolean()).isFalse();
+        var payload = objectMapper.readTree(studentsResult.path("content").get(0).path("text").asText());
+        assertThat(payload.path("students").toString()).contains("Ученик-");
+
+        var disabledResult = callTool(token, sessionId, "create_lesson", Map.of(
+                "studentId", studentId,
+                "startAt", "2036-01-10T10:00:00+03:00",
+                "endAt", "2036-01-10T11:00:00+03:00"));
+        assertThat(disabledResult.path("isError").asBoolean()).isTrue();
+        assertThat(disabledResult.path("content").get(0).path("text").asText())
+                .contains("TOOL_NOT_ENABLED");
+    }
+
+    @Test
+    void writeToolsUseApplicationServicesAndVersionChecks() throws Exception {
+        var token = createToken("Запись", List.of(
+                "list_lessons", "create_lesson", "cancel_lesson"));
+        var sessionId = initialize(token, "2025-06-18").headers()
+                .firstValue("Mcp-Session-Id").orElseThrow();
+
+        // Далеко в будущем и в случайный день, чтобы не пересечься с данными других тестов.
+        var dayOffset = 2000L + Math.floorMod(UUID.randomUUID().hashCode(), 5000);
+        var start = OffsetDateTime.ofInstant(
+                Instant.now().truncatedTo(ChronoUnit.HOURS).plus(dayOffset, ChronoUnit.DAYS),
+                ZoneOffset.UTC);
+        var end = start.plusHours(1);
+
+        var created = callTool(token, sessionId, "create_lesson", Map.of(
+                "studentId", studentId,
+                "startAt", start.toString(),
+                "endAt", end.toString()));
+        assertThat(created.path("isError").asBoolean()).isFalse();
+        var lesson = objectMapper.readTree(created.path("content").get(0).path("text").asText());
+        var lessonId = lesson.path("id").asLong();
+        var version = lesson.path("version").asInt();
+        assertThat(lessonId).isPositive();
+
+        // Отмена с устаревшей версией даёт доменный код VERSION_CONFLICT.
+        var stale = callTool(token, sessionId, "cancel_lesson", Map.of(
+                "lessonId", lessonId,
+                "version", version + 5));
+        assertThat(stale.path("isError").asBoolean()).isTrue();
+        assertThat(stale.path("content").get(0).path("text").asText()).contains("VERSION_CONFLICT");
+
+        var cancelled = callTool(token, sessionId, "cancel_lesson", Map.of(
+                "lessonId", lessonId,
+                "version", version));
+        assertThat(cancelled.path("isError").asBoolean()).isFalse();
+        var cancelledLesson = objectMapper.readTree(cancelled.path("content").get(0).path("text").asText());
+        assertThat(cancelledLesson.path("status").asText()).isEqualTo("CANCELLED");
+    }
+
+    @Test
+    void revokedTokenIsRejectedImmediately() throws Exception {
+        var token = createToken("Отзываемый", List.of("list_students"));
+        var sessionId = initialize(token, "2025-06-18").headers()
+                .firstValue("Mcp-Session-Id").orElseThrow();
+
+        revokeTokenFromList(token);
+
+        assertThat(initialize(token, "2025-06-18").statusCode()).isEqualTo(401);
+        var toolsCall = postMcp(token, sessionId, """
+                {"jsonrpc":"2.0","id":9,"method":"tools/list"}
+                """);
+        assertThat(toolsCall.statusCode()).isEqualTo(401);
+    }
+
+    // ---------- HTTP helpers ----------
+
+    private String createToken(String name, List<String> allowedTools) throws Exception {
+        var headers = new HttpHeaders();
+        headers.setContentType(MediaType.APPLICATION_JSON);
+        ResponseEntity<String> response = restTemplate.exchange(
+                "/api/v1/mcp/tokens",
+                HttpMethod.POST,
+                new HttpEntity<>(Map.of("name", name, "allowedTools", allowedTools), headers),
+                String.class);
+        assertThat(response.getStatusCode().value()).isEqualTo(201);
+        return objectMapper.readTree(response.getBody()).path("token").asText();
+    }
+
+    private void revokeTokenFromList(String token) throws Exception {
+        ResponseEntity<String> list = restTemplate.getForEntity("/api/v1/mcp/tokens", String.class);
+        assertThat(list.getStatusCode().value()).isEqualTo(200);
+        var prefix = token.substring(0, 12);
+        long tokenId = -1;
+        for (JsonNode item : objectMapper.readTree(list.getBody()).path("tokens")) {
+            if (item.path("tokenPrefix").asText().equals(prefix)) {
+                tokenId = item.path("id").asLong();
+            }
+        }
+        assertThat(tokenId).isPositive();
+        var patch = HttpRequest.newBuilder(
+                        URI.create("http://localhost:" + port + "/api/v1/mcp/tokens/" + tokenId))
+                .header("Content-Type", "application/json")
+                .method("PATCH", HttpRequest.BodyPublishers.ofString("{\"revoked\": true}"))
+                .build();
+        var updated = http.send(patch, HttpResponse.BodyHandlers.ofString());
+        assertThat(updated.statusCode()).isEqualTo(200);
+    }
+
+    private HttpResponse<String> initialize(String token, String protocolVersion) throws Exception {
+        String protocol = protocolVersion == null ? "2025-06-18" : protocolVersion;
+        return postMcp(token, null, """
+                {"jsonrpc":"2.0","id":1,"method":"initialize","params":{
+                  "protocolVersion":"%s",
+                  "capabilities":{},
+                  "clientInfo":{"name":"integration-test","version":"1.0"}
+                }}
+                """.formatted(protocol));
+    }
+
+    private List<String> listTools(String token, String sessionId) throws Exception {
+        var response = postMcp(token, sessionId, """
+                {"jsonrpc":"2.0","id":2,"method":"tools/list"}
+                """);
+        assertThat(response.statusCode()).isEqualTo(200);
+        var result = parseMcpBody(response).path("result").path("tools");
+        var names = new ArrayList<String>();
+        result.forEach(tool -> names.add(tool.path("name").asText()));
+        return names;
+    }
+
+    private JsonNode callTool(String token, String sessionId, String name, Map<String, Object> arguments)
+            throws Exception {
+        var request = objectMapper.writeValueAsString(Map.of(
+                "jsonrpc", "2.0",
+                "id", 3,
+                "method", "tools/call",
+                "params", Map.of("name", name, "arguments", arguments)));
+        var response = postMcp(token, sessionId, request);
+        assertThat(response.statusCode()).isEqualTo(200);
+        return parseMcpBody(response).path("result");
+    }
+
+    private HttpResponse<String> postMcp(String token, String sessionId, String json) throws Exception {
+        var builder = HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/mcp"))
+                .header("Content-Type", "application/json")
+                .header("Accept", "application/json, text/event-stream")
+                .POST(HttpRequest.BodyPublishers.ofString(json));
+        if (token != null) {
+            builder.header("Authorization", "Bearer " + token);
+        }
+        if (sessionId != null) {
+            builder.header("Mcp-Session-Id", sessionId);
+        }
+        return http.send(builder.build(), HttpResponse.BodyHandlers.ofString());
+    }
+
+    private JsonNode parseMcpBody(HttpResponse<String> response) throws Exception {
+        var body = response.body();
+        if (body != null && body.contains("data:")) {
+            for (var line : body.split("\n")) {
+                if (line.startsWith("data:")) {
+                    return objectMapper.readTree(line.substring("data:".length()).trim());
+                }
+            }
+        }
+        return objectMapper.readTree(body);
+    }
+}
