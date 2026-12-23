@@ -1,6 +1,7 @@
 package com.infsys.students.application;
 
 import com.infsys.common.application.ResourceNotFoundException;
+import com.infsys.identity.application.TokenHashing;
 import com.infsys.identity.persistence.UserAccountRepository;
 import com.infsys.students.persistence.StudentProfile;
 import com.infsys.students.persistence.StudentProfileRepository;
@@ -86,6 +87,22 @@ public class StudentService {
         students.delete(profile);
     }
 
+    @Transactional
+    public StudentSummary generateShareToken(long tutorId, long studentId) {
+        var profile = students.findByIdAndTutorId(studentId, tutorId)
+                .orElseThrow(() -> new ResourceNotFoundException("Ученик не найден: " + studentId));
+        profile.setShareToken(TokenHashing.generateToken(18));
+        return toSummary(students.saveAndFlush(profile));
+    }
+
+    @Transactional
+    public StudentSummary revokeShareToken(long tutorId, long studentId) {
+        var profile = students.findByIdAndTutorId(studentId, tutorId)
+                .orElseThrow(() -> new ResourceNotFoundException("Ученик не найден: " + studentId));
+        profile.setShareToken(null);
+        return toSummary(students.saveAndFlush(profile));
+    }
+
     private static String normalizeRequired(String value, String errorMessage) {
         if (value == null || value.isBlank()) {
             throw new IllegalArgumentException(errorMessage);
@@ -105,6 +122,7 @@ public class StudentService {
                 profile.getId(),
                 profile.getFirstName(),
                 profile.getLastName(),
-                profile.getNotes());
+                profile.getNotes(),
+                profile.getShareToken());
     }
 }
