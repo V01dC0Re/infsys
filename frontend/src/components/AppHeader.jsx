@@ -1,6 +1,9 @@
 import { NavLink } from 'react-router-dom'
+import { useOptionalAuth } from '../context/AuthContext'
 
 export default function AppHeader({ subtitle, bufferMinutes, workDay }) {
+  const auth = useOptionalAuth()
+
   return (
     <header className="topbar">
       <div className="topbar-left">
@@ -53,6 +56,18 @@ export default function AppHeader({ subtitle, bufferMinutes, workDay }) {
         )}
         {typeof bufferMinutes === 'number' && (
           <span className="pill pill-accent">Буфер {bufferMinutes} мин</span>
+        )}
+        {auth?.user && (
+          <>
+            <span className="pill">{auth.user.email}</span>
+            <button
+              type="button"
+              className="ghost-button topbar-logout"
+              onClick={() => auth.logout()}
+            >
+              Выйти
+            </button>
+          </>
         )}
       </div>
     </header>

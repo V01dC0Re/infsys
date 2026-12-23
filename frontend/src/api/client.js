@@ -1,4 +1,53 @@
 const API = '/api/v1'
+const ACCESS_TOKEN_KEY = 'infsys_access_token'
+const PORTAL_TOKEN_KEY = 'infsys_portal_token'
+
+let unauthorizedHandler = null
+let refreshInFlight = null
+
+export function setUnauthorizedHandler(handler) {
+  unauthorizedHandler = handler
+}
+
+export function getStoredAccessToken() {
+  try {
+    return window.localStorage.getItem(ACCESS_TOKEN_KEY) || ''
+  } catch {
+    return ''
+  }
+}
+
+export function setStoredAccessToken(token) {
+  try {
+    if (token) {
+      window.localStorage.setItem(ACCESS_TOKEN_KEY, token)
+    } else {
+      window.localStorage.removeItem(ACCESS_TOKEN_KEY)
+    }
+  } catch {
+    // localStorage может быть недоступен в изолированном окружении
+  }
+}
+
+export function getStoredPortalToken() {
+  try {
+    return window.localStorage.getItem(PORTAL_TOKEN_KEY) || ''
+  } catch {
+    return ''
+  }
+}
+
+export function setStoredPortalToken(token) {
+  try {
+    if (token) {
+      window.localStorage.setItem(PORTAL_TOKEN_KEY, token)
+    } else {
+      window.localStorage.removeItem(PORTAL_TOKEN_KEY)
+    }
+  } catch {
+    // игнорируем ошибку хранилища
+  }
+}
 
 async function parseErrorResponse(response) {
   let message = `Ошибка ${response.status}`
@@ -20,16 +69,56 @@ async function parseErrorResponse(response) {
   return error
 }
 
+async function refreshTutorSession() {
+  if (!refreshInFlight) {
+    refreshInFlight = fetch(`${API}/auth/refresh`, {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { Accept: 'application/json' },
+    })
+      .then(async (res) => {
+        if (!res.ok) {
+          setStoredAccessToken('')
+          return null
+        }
+        const data = await res.json()
+        setStoredAccessToken(data?.accessToken || '')
+        return data
+      })
+      .catch(() => null)
+      .finally(() => {
+        refreshInFlight = null
+      })
+  }
+  return refreshInFlight
+}
+
 async function request(path, options = {}) {
-  const headers = { Accept: 'application/json', ...(options.headers || {}) }
-  const isFormData = typeof FormData !== 'undefined' && options.body instanceof FormData
-  if (options.body && !isFormData && !headers['Content-Type']) {
+  const { skipAuth = false, _retried = false, headers: customHeaders, ...restOptions } = options
+  const headers = { Accept: 'application/json', ...(customHeaders || {}) }
+  const isFormData = typeof FormData !== 'undefined' && restOptions.body instanceof FormData
+  if (restOptions.body && !isFormData && !headers['Content-Type']) {
     headers['Content-Type'] = 'application/json'
   }
+  if (!skipAuth && !headers.Authorization) {
+    const token = getStoredAccessToken()
+    if (token) {
+      headers.Authorization = `Bearer ${token}`
+    }
+  }
   const response = await fetch(`${API}${path}`, {
-    ...options,
+    credentials: 'same-origin',
+    ...restOptions,
     headers,
   })
+  if (response.status === 401 && !skipAuth && !_retried) {
+    const refreshed = await refreshTutorSession()
+    if (refreshed?.accessToken) {
+      return request(path, { ...options, _retried: true })
+    }
+    setStoredAccessToken('')
+    unauthorizedHandler?.()
+  }
   if (!response.ok) {
     throw await parseErrorResponse(response)
   }
@@ -38,6 +127,40 @@ async function request(path, options = {}) {
   }
   const text = await response.text()
   return text ? JSON.parse(text) : null
+}
+
+// ---------- Аутентификация репетитора ----------
+
+export function fetchCurrentTutor() {
+  return request('/auth/me')
+}
+
+export async function loginTutor({ email, password }) {
+  const data = await request('/auth/login', {
+    method: 'POST',
+    skipAuth: true,
+    body: JSON.stringify({ email, password }),
+  })
+  setStoredAccessToken(data?.accessToken || '')
+  return data
+}
+
+export async function registerTutor({ email, password }) {
+  const data = await request('/auth/register', {
+    method: 'POST',
+    skipAuth: true,
+    body: JSON.stringify({ email, password }),
+  })
+  setStoredAccessToken(data?.accessToken || '')
+  return data
+}
+
+export async function logoutTutor() {
+  try {
+    await request('/auth/logout', { method: 'POST', skipAuth: true })
+  } finally {
+    setStoredAccessToken('')
+  }
 }
 
 // ---------- Расписание и свободные окна ----------
@@ -447,7 +570,86 @@ export function getMaterialFileUrl(materialId, download = false) {
 }
 
 export async function fetchMaterialBlob(materialId) {
-  const response = await fetch(getMaterialFileUrl(materialId, false))
+  const token = getStoredAccessToken()
+  const headers = token ? { Authorization: `Bearer ${token}` } : {}
+  const response = await fetch(getMaterialFileUrl(materialId, false), {
+    credentials: 'same-origin',
+    headers,
+  })
+  if (!response.ok) {
+    throw await parseErrorResponse(response)
+  }
+  return response.blob()
+}
+
+// ---------- Ссылки ученика и объединённый портал ----------
+
+export function generateStudentShareLink(studentId) {
+  return request(`/students/${studentId}/share-link`, { method: 'POST' })
+}
+
+export function revokeStudentShareLink(studentId) {
+  return request(`/students/${studentId}/share-link`, { method: 'DELETE' })
+}
+
+export async function attachToStudentPortal({ tokenOrUrl, portalToken, strictMerge = false }) {
+  const existing = portalToken || getStoredPortalToken()
+  const headers = existing ? { 'X-Portal-Token': existing } : {}
+  const data = await request('/portal/attach', {
+    method: 'POST',
+    skipAuth: true,
+    headers,
+    body: JSON.stringify({
+      tokenOrUrl,
+      portalToken: existing || null,
+      strictMerge: Boolean(strictMerge),
+    }),
+  })
+  if (data?.portalToken) {
+    setStoredPortalToken(data.portalToken)
+  }
+  return data
+}
+
+export async function fetchStudentPortal({ portalToken, from, to } = {}) {
+  const effectiveToken = portalToken || getStoredPortalToken()
+  const params = new URLSearchParams()
+  if (effectiveToken) params.set('portalToken', effectiveToken)
+  if (from) params.set('from', from)
+  if (to) params.set('to', to)
+  const suffix = params.toString() ? `?${params}` : ''
+  const headers = effectiveToken ? { 'X-Portal-Token': effectiveToken } : {}
+  const data = await request(`/portal${suffix}`, { skipAuth: true, headers })
+  if (data?.portalToken) {
+    setStoredPortalToken(data.portalToken)
+  }
+  return data
+}
+
+export async function detachPortalProfile(studentId, { portalToken } = {}) {
+  const effectiveToken = portalToken || getStoredPortalToken()
+  const query = effectiveToken ? `?portalToken=${encodeURIComponent(effectiveToken)}` : ''
+  const headers = effectiveToken ? { 'X-Portal-Token': effectiveToken } : {}
+  return request(`/portal/profiles/${studentId}${query}`, {
+    method: 'DELETE',
+    skipAuth: true,
+    headers,
+  })
+}
+
+export function getPortalMaterialFileUrl(materialId, portalToken, download = false) {
+  const effectiveToken = portalToken || getStoredPortalToken()
+  const params = new URLSearchParams()
+  if (effectiveToken) params.set('portalToken', effectiveToken)
+  if (download) params.set('download', 'true')
+  const suffix = params.toString() ? `?${params}` : ''
+  return `${API}/portal/materials/${materialId}/file${suffix}`
+}
+
+export async function fetchPortalMaterialBlob(materialId, portalToken) {
+  const response = await fetch(getPortalMaterialFileUrl(materialId, portalToken, false), {
+    credentials: 'same-origin',
+  })
   if (!response.ok) {
     throw await parseErrorResponse(response)
   }
