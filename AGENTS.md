@@ -53,13 +53,16 @@ Frontend: HTTP только через `api/client.js`; иконки из `Icon.
 
 ## Схема и API
 
-- Схема — только Flyway `V1…V10`. Применённые миграции не переписывать; изменение — новый `V11__*.sql`.
+- Схема — только Flyway `V1…V11`. Применённые миграции не переписывать; изменение — новый `V12__*.sql`.
   `ddl-auto: validate`: сущности и схема должны совпадать (snake_case).
 - Пересечения уроков и каскадный сдвиг тем — в БД: триггер `check_lesson_overlap` (SQLSTATE `PZ001`
   → `409 SLOT_CONFLICT`) и функция `cancel_lesson_and_reassign`; не дублировать в Java.
 - Ошибки: `{code, message, fieldErrors}` из `ApiExceptionHandler`. `ConflictException` даёт 409 с доменным
   кодом; конкурентные правки — через `@Version` урока (`VERSION_CONFLICT`).
-- Аутентификации нет: `SecurityConfig` открыт, `TutorContext` берёт демо-преподавателя `demo@example.test`.
+- Аутентификация репетиторов включена (`SecurityConfig`, `JwtAuthenticationFilter`): `/api/v1/**`
+  требует JWT (`Authorization: Bearer` или `HttpOnly` cookie `infsys_access` / `infsys_refresh`),
+  кроме `/api/v1/auth/{register,login,refresh,logout}` и публичного портала учеников `/api/v1/portal/**`.
+  Демо-учётка из `seed.sql`: `demo@example.test` / `demo` (`{noop}demo`).
 - Часовой пояс `Europe/Moscow`, рабочий день и буфер — в `application.yml`; параметры переопределяются
   env-переменными (`DB_*`, `APP_*`, `MATERIALS_*`).
 
