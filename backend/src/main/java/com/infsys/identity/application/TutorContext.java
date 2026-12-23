@@ -1,34 +1,19 @@
 package com.infsys.identity.application;
 
-import com.infsys.identity.persistence.UserAccountRepository;
-import org.springframework.beans.factory.annotation.Value;
+import com.infsys.common.application.UnauthorizedException;
 import org.springframework.security.core.context.SecurityContextHolder;
-import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.stereotype.Component;
 
 /**
  * Определяет преподавателя, от имени которого выполняется запрос.
- * Пока API открыт, используется демо-учётная запись из конфигурации.
- * При включении JWT сюда придёт email из SecurityContext.
  */
 @Component
 public class TutorContext {
-    private final UserAccountRepository accounts;
-    private final String demoEmail;
-
-    public TutorContext(UserAccountRepository accounts,
-                        @Value("${app.demo-tutor-email:demo@example.test}") String demoEmail) {
-        this.accounts = accounts;
-        this.demoEmail = demoEmail;
-    }
-
     public long tutorId() {
         var authentication = SecurityContextHolder.getContext().getAuthentication();
-        var email = authentication != null && authentication.getPrincipal() instanceof UserDetails user
-                ? user.getUsername()
-                : demoEmail;
-        return accounts.findByEmail(email)
-                .orElseThrow(() -> new IllegalStateException("Учётная запись не найдена: " + email))
-                .getId();
+        if (authentication != null && authentication.getPrincipal() instanceof TutorPrincipal principal) {
+            return principal.id();
+        }
+        throw new UnauthorizedException("Требуется вход в аккаунт");
     }
 }

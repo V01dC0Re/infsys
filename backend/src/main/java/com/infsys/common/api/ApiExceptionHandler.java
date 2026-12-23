@@ -2,6 +2,7 @@ package com.infsys.common.api;
 
 import com.infsys.common.application.ConflictException;
 import com.infsys.common.application.ResourceNotFoundException;
+import com.infsys.common.application.UnauthorizedException;
 import org.springframework.dao.DataAccessException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
@@ -54,6 +55,12 @@ public class ApiExceptionHandler {
     ResponseEntity<ErrorResponse> malformedRequest() {
         return ResponseEntity.badRequest()
                 .body(new ErrorResponse("BAD_REQUEST", "Некорректный формат параметров запроса", Map.of()));
+    }
+
+    @ExceptionHandler(UnauthorizedException.class)
+    ResponseEntity<ErrorResponse> unauthorized(UnauthorizedException exception) {
+        return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                .body(new ErrorResponse("UNAUTHORIZED", exception.getMessage(), Map.of()));
     }
 
     @ExceptionHandler(ResourceNotFoundException.class)
