@@ -10,7 +10,7 @@ import { describe, expect, it } from 'vitest'
  * экрана. Тест стережёт правило, а не конкретные значения пикселей.
  */
 // process.cwd() — это корень frontend при запуске vitest из package.json.
-const css = readFileSync(resolve(process.cwd(), 'src/styles.css'), 'utf8')
+const css = readFileSync(resolve(process.cwd(), 'src/styles.css'), 'utf8').replace(/\r\n/g, '\n')
 
 function ruleBody(selector) {
   const index = css.indexOf(`${selector} {`)

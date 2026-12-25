@@ -25,7 +25,6 @@ server:
   port: 8080
 
 app:
-  demo-tutor-email: ${DEMO_TUTOR_EMAIL:demo@example.test}
   time-zone: ${APP_TIME_ZONE:Europe/Moscow}
   work-day-start: ${APP_WORK_DAY_START:08:00}
   work-day-end: ${APP_WORK_DAY_END:23:00}
@@ -33,7 +32,6 @@ app:
   materials:
     storage-dir: ${MATERIALS_STORAGE_DIR:.data/materials}
     quota-bytes: ${MATERIALS_QUOTA_BYTES:1073741824}
-  # Задел под JWT: параметры объявлены, но кодом не читаются — аутентификации нет (см. AGENTS.md).
   auth:
     jwt-secret: ${APP_JWT_SECRET:dev-only-change-me-in-prod-at-least-32-bytes-secret}
     access-ttl-minutes: ${APP_ACCESS_TTL_MINUTES:15}

@@ -57,7 +57,7 @@ Frontend: HTTP только через `api/client.js`; иконки из `Icon.
 
 ## Схема и API
 
-- Схема — только Flyway `V1…V11`. Применённые миграции не переписывать; изменение — новый `V12__*.sql`.
+- Схема — только Flyway `V1…V12`. Применённые миграции не переписывать; изменение — новый `V13__*.sql`.
   `ddl-auto: validate`: сущности и схема должны совпадать (snake_case).
 - Пересечения уроков и каскадный сдвиг тем — в БД: триггер `check_lesson_overlap` (SQLSTATE `PZ001`
   → `409 SLOT_CONFLICT`) и функция `cancel_lesson_and_reassign`; не дублировать в Java. Единственное
@@ -67,9 +67,10 @@ Frontend: HTTP только через `api/client.js`; иконки из `Icon.
 - Ошибки: `{code, message, fieldErrors}` из `ApiExceptionHandler`; перевод исключений в код и сообщение
   живёт в `common/application/ApiErrors` и общий для REST и MCP. `ConflictException` даёт 409 с доменным
   кодом; конкурентные правки — через `@Version` урока (`VERSION_CONFLICT`).
-- Аутентификации нет: `SecurityConfig` открыт, `TutorContext` берёт демо-преподавателя `demo@example.test`.
-  Слой под JWT намеренно оставлен заделом и мёртвым не считается: `identity/persistence/RefreshSession`,
-  `RefreshSessionRepository`, таблица `refresh_sessions`, блок `app.auth.*` в `application.yml`.
+- Аутентификация репетиторов включена (`SecurityConfig`, `JwtAuthenticationFilter`): `/api/v1/**`
+  требует JWT (`Authorization: Bearer` или `HttpOnly` cookie `infsys_access` / `infsys_refresh`),
+  кроме `/api/v1/auth/{register,login,refresh,logout}` и публичного портала учеников `/api/v1/portal/**`.
+  Демо-учётка из `seed.sql`: `demo@example.test` / `demo` (`{noop}demo`).
   Исключение — MCP-эндпоинт `/mcp`: у него собственная bearer-авторизация по токенам `mcp_tokens`,
   не зависящая от браузера (см. раздел «MCP-сервер»).
 - Часовой пояс `Europe/Moscow`, рабочий день и буфер — в `application.yml`; параметры переопределяются
@@ -80,7 +81,8 @@ Frontend: HTTP только через `api/client.js`; иконки из `Icon.
 - Эндпоинт `/mcp` — Streamable HTTP на официальном MCP Java SDK 2.2.1 (`mcp-core` + `mcp-json-jackson2`).
   Spring AI не подключать: актуальная ветка требует Spring Boot 4, а проект на 3.3.5 / Java 17.
   Транспорт и сборка сервера — в `mcp/api/McpServerConfig` (сервлет + фильтр на `/mcp`).
-- Авторизация независима от браузера: только `Authorization: Bearer mcp_…`. Открытый токен показывается
+- Авторизация независима от браузера: только `Authorization: Bearer mcp_…` (страница `/mcp` и
+  `GET/POST/PATCH/DELETE /api/v1/mcp/tokens*` при этом ходят под обычной JWT-сессией репетитора). Открытый токен показывается
   один раз, в `mcp_tokens` лежит SHA-256 хеш и префикс для списка. Токен бессрочный; отзыв — `revoked`
   через `PATCH /api/v1/mcp/tokens/{id}`, проверка выполняется на каждом запросе. Владелец токена и набор
   его прав кладутся в `McpTransportContext` запроса; на `SecurityContext`/`TutorContext` внутри обработчика

@@ -2,6 +2,7 @@ package com.infsys.mcp;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.infsys.identity.application.JwtService;
 import com.infsys.identity.persistence.UserAccount;
 import com.infsys.identity.persistence.UserAccountRepository;
 import com.infsys.students.persistence.StudentProfile;
@@ -42,8 +43,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
         "spring.datasource.url=${PERSISTENCE_TEST_DB_URL}",
         "spring.datasource.username=${PERSISTENCE_TEST_DB_USERNAME:infsys}",
-        "spring.datasource.password=${PERSISTENCE_TEST_DB_PASSWORD:infsys}",
-        "app.demo-tutor-email=mcp-it@example.test"
+        "spring.datasource.password=${PERSISTENCE_TEST_DB_PASSWORD:infsys}"
 })
 @EnabledIfEnvironmentVariable(named = "PERSISTENCE_TEST_DB_URL", matches = "jdbc:postgresql:.+")
 class McpIntegrationTest {
@@ -53,17 +53,20 @@ class McpIntegrationTest {
     @Autowired private StudentProfileRepository students;
     @Autowired private TestRestTemplate restTemplate;
     @Autowired private ObjectMapper objectMapper;
+    @Autowired private JwtService jwtService;
     @LocalServerPort private int port;
 
     private final HttpClient http = HttpClient.newHttpClient();
     private long tutorId;
     private long studentId;
+    private String tutorAccessToken;
 
     @BeforeEach
     void seedTutorAndStudent() {
         tutorId = accounts.findByEmail(TUTOR_EMAIL)
                 .orElseGet(() -> accounts.save(new UserAccount(TUTOR_EMAIL, "hash")))
                 .getId();
+        tutorAccessToken = jwtService.createAccessToken(tutorId, TUTOR_EMAIL);
         studentId = students.save(new StudentProfile(tutorId, "Ученик-" + UUID.randomUUID())).getId();
     }
 
@@ -159,6 +162,7 @@ class McpIntegrationTest {
     private String createToken(String name, List<String> allowedTools) throws Exception {
         var headers = new HttpHeaders();
         headers.setContentType(MediaType.APPLICATION_JSON);
+        headers.setBearerAuth(tutorAccessToken);
         ResponseEntity<String> response = restTemplate.exchange(
                 "/api/v1/mcp/tokens",
                 HttpMethod.POST,
@@ -169,7 +173,10 @@ class McpIntegrationTest {
     }
 
     private void revokeTokenFromList(String token) throws Exception {
-        ResponseEntity<String> list = restTemplate.getForEntity("/api/v1/mcp/tokens", String.class);
+        var listHeaders = new HttpHeaders();
+        listHeaders.setBearerAuth(tutorAccessToken);
+        ResponseEntity<String> list = restTemplate.exchange(
+                "/api/v1/mcp/tokens", HttpMethod.GET, new HttpEntity<>(listHeaders), String.class);
         assertThat(list.getStatusCode().value()).isEqualTo(200);
         var prefix = token.substring(0, 12);
         long tokenId = -1;
@@ -182,6 +189,7 @@ class McpIntegrationTest {
         var patch = HttpRequest.newBuilder(
                         URI.create("http://localhost:" + port + "/api/v1/mcp/tokens/" + tokenId))
                 .header("Content-Type", "application/json")
+                .header("Authorization", "Bearer " + tutorAccessToken)
                 .method("PATCH", HttpRequest.BodyPublishers.ofString("{\"revoked\": true}"))
                 .build();
         var updated = http.send(patch, HttpResponse.BodyHandlers.ofString());

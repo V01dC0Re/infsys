@@ -28,5 +28,7 @@ TRUNCATE TABLE
     template_lesson_materials,
     template_course_materials,
     refresh_sessions,
-    mcp_tokens
+    mcp_tokens,
+    student_portal_members,
+    student_portals
     RESTART IDENTITY CASCADE;

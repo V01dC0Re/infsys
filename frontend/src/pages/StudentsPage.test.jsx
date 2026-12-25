@@ -11,6 +11,8 @@ vi.mock('../api/client', () => ({
   createStudent: vi.fn(),
   updateStudent: vi.fn(),
   deleteStudent: vi.fn(),
+  generateStudentShareLink: vi.fn(),
+  revokeStudentShareLink: vi.fn(),
   createStudentCourse: vi.fn(),
   updateStudentCourse: vi.fn(),
   resetStudentCourse: vi.fn(),
@@ -580,5 +582,39 @@ describe('StudentsPage: пройденный урок', () => {
 
     await userEvent.click(screen.getByRole('button', { name: 'Распределить по расписанию' }))
     await waitFor(() => expect(api.distributeCourse).toHaveBeenCalledWith(10))
+  })
+
+  it('генерирует и отключает ссылку доступа для ученика', async () => {
+    api.fetchStudentCurriculum.mockResolvedValue(curriculum('Курс Анны', []))
+    api.generateStudentShareLink.mockResolvedValue({
+      id: 1,
+      firstName: 'Анна',
+      lastName: null,
+      notes: null,
+      displayName: 'Анна',
+      shareToken: 'share-abc123',
+    })
+    api.revokeStudentShareLink.mockResolvedValue({
+      id: 1,
+      firstName: 'Анна',
+      lastName: null,
+      notes: null,
+      displayName: 'Анна',
+      shareToken: null,
+    })
+
+    const user = userEvent.setup()
+    renderPage('/students/1')
+    const createBtn = await screen.findByRole('button', { name: 'Создать ссылку для ученика' })
+    await user.click(createBtn)
+
+    expect(await screen.findByLabelText('Ссылка для ученика')).toHaveValue(
+      `${window.location.origin}/s/share-abc123`,
+    )
+
+    await user.click(screen.getByRole('button', { name: 'Отключить ссылку' }))
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Создать ссылку для ученика' })).toBeInTheDocument(),
+    )
   })
 })

@@ -2,7 +2,12 @@ import { useEffect, useState } from 'react'
 import { fetchMaterialBlob, getMaterialFileUrl } from '../api/client'
 import { formatBytes } from '../utils/dateTime'
 
-export default function MaterialPreviewModal({ material, onClose }) {
+export default function MaterialPreviewModal({
+  material,
+  onClose,
+  fetchBlob,
+  getDownloadUrl,
+}) {
   const [state, setState] = useState({ loading: false, url: '', text: null, error: '' })
 
   useEffect(() => {
@@ -15,7 +20,8 @@ export default function MaterialPreviewModal({ material, onClose }) {
     let objectUrl = ''
     setState({ loading: true, url: '', text: null, error: '' })
 
-    fetchMaterialBlob(material.id)
+    const loadBlob = fetchBlob || fetchMaterialBlob
+    loadBlob(material.id)
       .then(async (blob) => {
         if (!active) return
         if (material.mimeType?.startsWith('text/')) {
@@ -44,7 +50,7 @@ export default function MaterialPreviewModal({ material, onClose }) {
         URL.revokeObjectURL(objectUrl)
       }
     }
-  }, [material])
+  }, [material, fetchBlob])
 
   if (!material) {
     return null
@@ -85,7 +91,7 @@ export default function MaterialPreviewModal({ material, onClose }) {
           )}
           <div className="modal-actions">
             <a
-              href={getMaterialFileUrl(material.id, true)}
+              href={getDownloadUrl ? getDownloadUrl(material.id) : getMaterialFileUrl(material.id, true)}
               download={material.originalName}
               className="ghost-button link-button"
             >

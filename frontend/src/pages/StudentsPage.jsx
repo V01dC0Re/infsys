@@ -15,6 +15,7 @@ import {
   fetchStudentCurriculum,
   fetchStudents,
   fetchTemplates,
+  generateStudentShareLink,
   attachCourseLessonMaterial,
   attachCourseMaterial,
   detachCourseLessonMaterial,
@@ -23,6 +24,7 @@ import {
   reorderCourseLessons,
   resetCourseLesson,
   resetStudentCourse,
+  revokeStudentShareLink,
   syncCourseOrder,
   updateCourseLesson,
   updateStudent,
@@ -70,6 +72,7 @@ export default function StudentsPage() {
   const [editFirstName, setEditFirstName] = useState('')
   const [editLastName, setEditLastName] = useState('')
   const [editNotes, setEditNotes] = useState('')
+  const [copiedLink, setCopiedLink] = useState(false)
 
   // Создание курса
   const [creatingCourse, setCreatingCourse] = useState(false)
@@ -251,6 +254,7 @@ export default function StudentsPage() {
   }
 
   const handleSelectStudent = (id) => {
+    setCopiedLink(false)
     setSelectedStudentId(id)
     navigate(`/students/${id}`, { replace: true })
   }
@@ -311,6 +315,36 @@ export default function StudentsPage() {
       setSelectedStudentId(nextId)
       navigate(nextId ? `/students/${nextId}` : '/students', { replace: true })
     })
+  }
+
+  const handleGenerateShareLink = async () => {
+    if (!selectedStudent) return
+    await run(async () => {
+      const updated = await generateStudentShareLink(selectedStudent.id)
+      setStudents((prev) => prev.map((s) => (s.id === updated.id ? updated : s)))
+      setCopiedLink(false)
+    })
+  }
+
+  const handleRevokeShareLink = async () => {
+    if (!selectedStudent) return
+    await run(async () => {
+      const updated = await revokeStudentShareLink(selectedStudent.id)
+      setStudents((prev) => prev.map((s) => (s.id === updated.id ? updated : s)))
+      setCopiedLink(false)
+    })
+  }
+
+  const handleCopyShareLink = async () => {
+    if (!selectedStudent?.shareToken) return
+    const url = `${window.location.origin}/s/${selectedStudent.shareToken}`
+    try {
+      await navigator.clipboard?.writeText(url)
+      setCopiedLink(true)
+      window.setTimeout(() => setCopiedLink(false), 2000)
+    } catch {
+      setCopiedLink(false)
+    }
   }
 
   // ---------- Курс ----------
@@ -636,33 +670,87 @@ export default function StudentsPage() {
             <div className="stack-lg">
               <section className="card">
                 {!editingStudent ? (
-                  <div className="detail-header">
-                    <div>
-                      <h1 className="page-title">{selectedStudent.displayName}</h1>
-                      <p className="card-hint">
-                        {selectedStudent.notes || 'Заметок об ученике пока нет.'}
-                      </p>
+                  <div className="stack-sm">
+                    <div className="detail-header">
+                      <div>
+                        <h1 className="page-title">{selectedStudent.displayName}</h1>
+                        <p className="card-hint">
+                          {selectedStudent.notes || 'Заметок об ученике пока нет.'}
+                        </p>
+                      </div>
+                      <div className="action-group">
+                        <button
+                          type="button"
+                          className="icon-button"
+                          onClick={startEditStudent}
+                          aria-label="Редактировать ученика"
+                          title="Редактировать ученика"
+                        >
+                          <Icon name="edit" />
+                        </button>
+                        <button
+                          type="button"
+                          className="icon-button icon-button-danger"
+                          onClick={handleDeleteStudent}
+                          disabled={saving}
+                          aria-label="Удалить ученика"
+                          title="Удалить ученика"
+                        >
+                          <Icon name="trash" />
+                        </button>
+                      </div>
                     </div>
-                    <div className="action-group">
-                      <button
-                        type="button"
-                        className="icon-button"
-                        onClick={startEditStudent}
-                        aria-label="Редактировать ученика"
-                        title="Редактировать ученика"
-                      >
-                        <Icon name="edit" />
-                      </button>
-                      <button
-                        type="button"
-                        className="icon-button icon-button-danger"
-                        onClick={handleDeleteStudent}
-                        disabled={saving}
-                        aria-label="Удалить ученика"
-                        title="Удалить ученика"
-                      >
-                        <Icon name="trash" />
-                      </button>
+
+                    <div className="share-link-bar">
+                      {!selectedStudent.shareToken ? (
+                        <button
+                          type="button"
+                          className="ghost-button"
+                          onClick={handleGenerateShareLink}
+                          disabled={saving}
+                        >
+                          Создать ссылку для ученика
+                        </button>
+                      ) : (
+                        <>
+                          <span className="empty-note">Ссылка ученика:</span>
+                          <input
+                            type="text"
+                            className="share-link-input"
+                            readOnly
+                            value={`${window.location.origin}/s/${selectedStudent.shareToken}`}
+                            aria-label="Ссылка для ученика"
+                            onFocus={(e) => e.target.select()}
+                          />
+                          <button
+                            type="button"
+                            className="ghost-button"
+                            onClick={handleCopyShareLink}
+                          >
+                            {copiedLink ? 'Скопировано' : 'Копировать'}
+                          </button>
+                          <button
+                            type="button"
+                            className="icon-button"
+                            onClick={handleGenerateShareLink}
+                            disabled={saving}
+                            aria-label="Перевыпустить ссылку"
+                            title="Перевыпустить ссылку"
+                          >
+                            <Icon name="reset" />
+                          </button>
+                          <button
+                            type="button"
+                            className="icon-button icon-button-danger"
+                            onClick={handleRevokeShareLink}
+                            disabled={saving}
+                            aria-label="Отключить ссылку"
+                            title="Отключить ссылку"
+                          >
+                            <Icon name="trash" />
+                          </button>
+                        </>
+                      )}
                     </div>
                   </div>
                 ) : (

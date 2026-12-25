@@ -4,6 +4,7 @@ import com.infsys.common.application.ApiError;
 import com.infsys.common.application.ApiErrors;
 import com.infsys.common.application.ConflictException;
 import com.infsys.common.application.ResourceNotFoundException;
+import com.infsys.common.application.UnauthorizedException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -62,6 +63,12 @@ public class ApiExceptionHandler {
             case "BAD_REQUEST" -> HttpStatus.BAD_REQUEST;
             default -> HttpStatus.CONFLICT;
         };
+    }
+
+    @ExceptionHandler(UnauthorizedException.class)
+    ResponseEntity<ErrorResponse> unauthorized(UnauthorizedException exception) {
+        return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                .body(new ErrorResponse("UNAUTHORIZED", exception.getMessage(), Map.of()));
     }
 
     @ExceptionHandler(MaxUploadSizeExceededException.class)

@@ -73,13 +73,24 @@ public class StudentController {
         studentService.deleteStudent(tutorContext.tutorId(), id);
     }
 
+    @PostMapping("/{id}/share-link")
+    public StudentDto generateShareLink(@PathVariable long id) {
+        return toDto(studentService.generateShareToken(tutorContext.tutorId(), id));
+    }
+
+    @DeleteMapping("/{id}/share-link")
+    public StudentDto revokeShareLink(@PathVariable long id) {
+        return toDto(studentService.revokeShareToken(tutorContext.tutorId(), id));
+    }
+
     private static StudentDto toDto(StudentSummary summary) {
         return new StudentDto(
                 summary.id(),
                 summary.firstName(),
                 summary.lastName(),
                 summary.displayName(),
-                summary.notes());
+                summary.notes(),
+                summary.shareToken());
     }
 
     public record StudentsResponse(List<StudentDto> students) {
@@ -90,7 +101,8 @@ public class StudentController {
             String firstName,
             String lastName,
             String displayName,
-            String notes) {
+            String notes,
+            String shareToken) {
     }
 
     public record SaveStudentRequest(
