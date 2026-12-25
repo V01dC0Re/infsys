@@ -1,6 +1,5 @@
 const API = '/api/v1'
 const ACCESS_TOKEN_KEY = 'infsys_access_token'
-const PORTAL_TOKEN_KEY = 'infsys_portal_token'
 
 let unauthorizedHandler = null
 let refreshInFlight = null
@@ -26,26 +25,6 @@ export function setStoredAccessToken(token) {
     }
   } catch {
     // localStorage может быть недоступен в изолированном окружении
-  }
-}
-
-export function getStoredPortalToken() {
-  try {
-    return window.localStorage.getItem(PORTAL_TOKEN_KEY) || ''
-  } catch {
-    return ''
-  }
-}
-
-export function setStoredPortalToken(token) {
-  try {
-    if (token) {
-      window.localStorage.setItem(PORTAL_TOKEN_KEY, token)
-    } else {
-      window.localStorage.removeItem(PORTAL_TOKEN_KEY)
-    }
-  } catch {
-    // игнорируем ошибку хранилища
   }
 }
 
@@ -582,7 +561,7 @@ export async function fetchMaterialBlob(materialId) {
   return response.blob()
 }
 
-// ---------- Ссылки ученика и объединённый портал ----------
+// ---------- Ссылка и кабинет ученика ----------
 
 export function generateStudentShareLink(studentId) {
   return request(`/students/${studentId}/share-link`, { method: 'POST' })
@@ -592,63 +571,25 @@ export function revokeStudentShareLink(studentId) {
   return request(`/students/${studentId}/share-link`, { method: 'DELETE' })
 }
 
-export async function attachToStudentPortal({ tokenOrUrl, portalToken, strictMerge = false }) {
-  const existing = portalToken || getStoredPortalToken()
-  const headers = existing ? { 'X-Portal-Token': existing } : {}
-  const data = await request('/portal/attach', {
-    method: 'POST',
-    skipAuth: true,
-    headers,
-    body: JSON.stringify({
-      tokenOrUrl,
-      portalToken: existing || null,
-      strictMerge: Boolean(strictMerge),
-    }),
-  })
-  if (data?.portalToken) {
-    setStoredPortalToken(data.portalToken)
-  }
-  return data
-}
-
-export async function fetchStudentPortal({ portalToken, from, to } = {}) {
-  const effectiveToken = portalToken || getStoredPortalToken()
+export function fetchStudentPortal(shareToken, { from, to } = {}) {
   const params = new URLSearchParams()
-  if (effectiveToken) params.set('portalToken', effectiveToken)
   if (from) params.set('from', from)
   if (to) params.set('to', to)
-  const suffix = params.toString() ? `?${params}` : ''
-  const headers = effectiveToken ? { 'X-Portal-Token': effectiveToken } : {}
-  const data = await request(`/portal${suffix}`, { skipAuth: true, headers })
-  if (data?.portalToken) {
-    setStoredPortalToken(data.portalToken)
-  }
-  return data
-}
-
-export async function detachPortalProfile(studentId, { portalToken } = {}) {
-  const effectiveToken = portalToken || getStoredPortalToken()
-  const query = effectiveToken ? `?portalToken=${encodeURIComponent(effectiveToken)}` : ''
-  const headers = effectiveToken ? { 'X-Portal-Token': effectiveToken } : {}
-  return request(`/portal/profiles/${studentId}${query}`, {
-    method: 'DELETE',
+  const suffix = params.size ? `?${params}` : ''
+  return request(`/portal/${encodeURIComponent(shareToken)}${suffix}`, {
     skipAuth: true,
-    headers,
+    credentials: 'omit',
   })
 }
 
-export function getPortalMaterialFileUrl(materialId, portalToken, download = false) {
-  const effectiveToken = portalToken || getStoredPortalToken()
-  const params = new URLSearchParams()
-  if (effectiveToken) params.set('portalToken', effectiveToken)
-  if (download) params.set('download', 'true')
-  const suffix = params.toString() ? `?${params}` : ''
-  return `${API}/portal/materials/${materialId}/file${suffix}`
+export function getPortalMaterialFileUrl(materialId, shareToken, download = false) {
+  const suffix = download ? '?download=true' : ''
+  return `${API}/portal/${encodeURIComponent(shareToken)}/materials/${materialId}/file${suffix}`
 }
 
-export async function fetchPortalMaterialBlob(materialId, portalToken) {
-  const response = await fetch(getPortalMaterialFileUrl(materialId, portalToken, false), {
-    credentials: 'same-origin',
+export async function fetchPortalMaterialBlob(materialId, shareToken) {
+  const response = await fetch(getPortalMaterialFileUrl(materialId, shareToken), {
+    credentials: 'omit',
   })
   if (!response.ok) {
     throw await parseErrorResponse(response)

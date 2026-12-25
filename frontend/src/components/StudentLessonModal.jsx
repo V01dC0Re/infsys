@@ -45,6 +45,8 @@ function MaterialRow({ material, onPreview, getDownloadUrl }) {
 export default function StudentLessonModal({
   modalData,
   courses,
+  tutorEmail,
+  studentName,
   onClose,
   onPreviewMaterial,
   getDownloadUrl,
@@ -88,7 +90,7 @@ export default function StudentLessonModal({
                 </span>
               </div>
               <p className="modal-sub">
-                Курс «{course.title}» · Репетитор: {course.tutorEmail}
+                Курс «{course.title}» · Репетитор: {tutorEmail}
               </p>
             </div>
             <button type="button" className="icon-button" onClick={onClose} aria-label="Закрыть">
@@ -203,7 +205,7 @@ export default function StudentLessonModal({
               <span className={`badge ${calMeta.badgeClass}`}>{calMeta.label}</span>
             </div>
             <p className="modal-sub">
-              Репетитор: {calLesson.tutorEmail} · Ученик: {calLesson.studentName}
+              Репетитор: {tutorEmail} · Ученик: {studentName}
             </p>
           </div>
           <button type="button" className="icon-button" onClick={onClose} aria-label="Закрыть">

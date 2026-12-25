@@ -22,7 +22,6 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.UUID;
 
-import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.hamcrest.Matchers.hasSize;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -125,7 +124,7 @@ class AuthAndPortalIntegrationTest {
     }
 
     @Test
-    void studentPortalMergesMultipleTutorsStreamsVisibleFilesAndInvalidatesRevokedLinks() throws Exception {
+    void studentLinksKeepSameNamedProfilesSeparateAndLimitVisibleFiles() throws Exception {
         String emailA = "math-" + UUID.randomUUID() + "@example.test";
         String emailB = "english-" + UUID.randomUUID() + "@example.test";
         var tutorA = authService.register(emailA, "pass1234").user();
@@ -171,106 +170,47 @@ class AuthAndPortalIntegrationTest {
         String tokenA = studentService.generateShareToken(tutorA.id(), studentA.id()).shareToken();
         String tokenB = studentService.generateShareToken(tutorB.id(), studentB.id()).shareToken();
 
-        // Ученик открывает первую ссылку
-        var attach1 = mockMvc.perform(post("/api/v1/portal/attach")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("""
-                                {"tokenOrUrl": "%s"}
-                                """.formatted(tokenA)))
+        String portalA = "/api/v1/portal/" + tokenA;
+        String portalB = "/api/v1/portal/" + tokenB;
+        mockMvc.perform(get(portalA).param("from", day1.toString()).param("to", day2.toString()))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.portalToken").isNotEmpty())
-                .andExpect(jsonPath("$.profiles", hasSize(1)))
+                .andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.studentName").value("Марк Ким"))
+                .andExpect(jsonPath("$.tutorEmail").value(emailA))
                 .andExpect(jsonPath("$.courses", hasSize(1)))
+                .andExpect(jsonPath("$.courses[0].title").value("Алгебра"))
                 .andExpect(jsonPath("$.courses[0].lessons[0].materials", hasSize(1)))
                 .andExpect(jsonPath("$.courses[0].lessons[0].materials[0].originalName").value("algebra-notes.txt"))
-                .andReturn();
-
-        String portalToken = objectMapper.readTree(attach1.getResponse().getContentAsString())
-                .get("portalToken").asText();
-
-        // Добавляем полную ссылку второго репетитора в тот же кабинет (тот же ученик Марк Ким — разрешено)
-        mockMvc.perform(post("/api/v1/portal/attach")
-                        .header("X-Portal-Token", portalToken)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("""
-                                {"tokenOrUrl": "http://localhost:5173/s/%s", "strictMerge": true}
-                                """.formatted(tokenB)))
+                .andExpect(jsonPath("$.lessons", hasSize(1)))
+                .andExpect(jsonPath("$.lessons[0].id").value(classA.id()))
+                .andExpect(jsonPath("$.lessons[0].topics[0].title").value("Квадратные уравнения"));
+        mockMvc.perform(get(portalB))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.profiles", hasSize(2)))
-                .andExpect(jsonPath("$.courses", hasSize(2)))
-                .andExpect(jsonPath("$.courses[*].tutorEmail", containsInAnyOrder(emailA, emailB)))
-                .andExpect(jsonPath("$.lessons", hasSize(2)));
+                .andExpect(jsonPath("$.tutorEmail").value(emailB))
+                .andExpect(jsonPath("$.courses", hasSize(1)))
+                .andExpect(jsonPath("$.courses[0].title").value("Английский"))
+                .andExpect(jsonPath("$.lessons", hasSize(1)))
+                .andExpect(jsonPath("$.lessons[0].id").value(classB.id()));
 
-        // Попытка добавить другого ученика того же репетитора (strictMerge = true) запрещена (409)
-        var anotherOfA = studentService.createStudent(tutorA.id(), "Егор", "Волков", null);
-        String anotherTokenA = studentService.generateShareToken(tutorA.id(), anotherOfA.id()).shareToken();
-        mockMvc.perform(post("/api/v1/portal/attach")
-                        .header("X-Portal-Token", portalToken)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("""
-                                {"tokenOrUrl": "%s", "strictMerge": true}
-                                """.formatted(anotherTokenA)))
-                .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.code").value("PORTAL_STUDENT_MISMATCH"));
-
-        // Попытка добавить другого ученика от третьего репетитора (другое имя) тоже запрещена (409)
-        var tutorC = authService.register("chem-" + UUID.randomUUID() + "@example.test", "pass1234").user();
-        var differentStudent = studentService.createStudent(tutorC.id(), "Кирилл", "Морозов", null);
-        String diffToken = studentService.generateShareToken(tutorC.id(), differentStudent.id()).shareToken();
-        mockMvc.perform(post("/api/v1/portal/attach")
-                        .header("X-Portal-Token", portalToken)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("""
-                                {"tokenOrUrl": "%s", "strictMerge": true}
-                                """.formatted(diffToken)))
-                .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.code").value("PORTAL_STUDENT_MISMATCH"));
-
-        // При прямом открытии ссылки другого ученика (strictMerge = false) создаётся отдельный изолированный портал
-        mockMvc.perform(post("/api/v1/portal/attach")
-                        .header("X-Portal-Token", portalToken)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("""
-                                {"tokenOrUrl": "%s", "strictMerge": false}
-                                """.formatted(anotherTokenA)))
+        String visibleFile = "/materials/" + visibleMat.id() + "/file";
+        mockMvc.perform(get(portalA + visibleFile).param("download", "true"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.profiles", hasSize(1)))
-                .andExpect(jsonPath("$.profiles[0].studentName").value("Егор Волков"));
-
-        // Видимый файл скачивается, а скрытый — недоступен (404)
-        mockMvc.perform(get("/api/v1/portal/materials/" + visibleMat.id() + "/file")
-                        .param("portalToken", portalToken)
-                        .param("download", "true"))
-                .andExpect(status().isOk())
+                .andExpect(header().string("Cache-Control", "no-store"))
                 .andExpect(header().string("X-Content-Type-Options", "nosniff"))
                 .andExpect(content().string("Hello math!"));
-
-        mockMvc.perform(get("/api/v1/portal/materials/" + matB.id() + "/file")
-                        .param("portalToken", portalToken))
-                .andExpect(status().isOk())
-                .andExpect(content().string("Grammar"));
-
-        mockMvc.perform(get("/api/v1/portal/materials/" + hiddenMat.id() + "/file")
-                        .param("portalToken", portalToken))
+        mockMvc.perform(get(portalA + "/materials/" + hiddenMat.id() + "/file"))
                 .andExpect(status().isNotFound());
-
-        // Перегенерация ссылки репетитором А отзывает старый доступ
-        studentService.generateShareToken(tutorA.id(), studentA.id());
-        mockMvc.perform(get("/api/v1/portal")
-                        .param("portalToken", portalToken))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.profiles", hasSize(1)))
-                .andExpect(jsonPath("$.courses", hasSize(1)))
-                .andExpect(jsonPath("$.courses[0].tutorEmail").value(emailB));
-
-        mockMvc.perform(get("/api/v1/portal/materials/" + visibleMat.id() + "/file")
-                        .param("portalToken", portalToken))
+        mockMvc.perform(get(portalA + "/materials/" + matB.id() + "/file"))
                 .andExpect(status().isNotFound());
+        mockMvc.perform(get(portalB + visibleFile)).andExpect(status().isNotFound());
 
-        // Отвязка профиля B
-        mockMvc.perform(delete("/api/v1/portal/profiles/" + studentB.id())
-                        .param("portalToken", portalToken))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.profiles", hasSize(0)));
+        String newToken = studentService.generateShareToken(tutorA.id(), studentA.id()).shareToken();
+        mockMvc.perform(get(portalA)).andExpect(status().isNotFound());
+        mockMvc.perform(get(portalA + visibleFile)).andExpect(status().isNotFound());
+        mockMvc.perform(get("/api/v1/portal/" + newToken)).andExpect(status().isOk());
+        studentService.revokeShareToken(tutorA.id(), studentA.id());
+        mockMvc.perform(get("/api/v1/portal/" + newToken)).andExpect(status().isNotFound());
+        mockMvc.perform(get("/api/v1/portal/" + newToken + visibleFile)).andExpect(status().isNotFound());
+        mockMvc.perform(get(portalB)).andExpect(status().isOk());
     }
 }

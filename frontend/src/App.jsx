@@ -37,8 +37,6 @@ function App() {
         <Routes>
           <Route path="/login" element={<LoginPage />} />
           <Route path="/s/:token" element={<StudentPortalPage />} />
-          <Route path="/portal" element={<StudentPortalPage />} />
-          <Route path="/portal/:portalToken" element={<StudentPortalPage />} />
           <Route path="/" element={<RequireTutor><CalendarPage /></RequireTutor>} />
           <Route path="/preparation" element={<RequireTutor><PreparationPage /></RequireTutor>} />
           <Route path="/materials" element={<RequireTutor><MaterialsPage /></RequireTutor>} />

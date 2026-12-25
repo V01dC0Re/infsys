@@ -2190,56 +2190,6 @@ button {
   border-radius: 8px;
 }
 
-.portal-connect-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 12px;
-}
-
-.portal-attach-form {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
-  flex: 1 1 320px;
-  justify-content: flex-end;
-}
-
-.portal-attach-form input {
-  flex: 1 1 240px;
-  min-width: 0;
-  padding: 7px 10px;
-  font: inherit;
-  color: var(--ink);
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: 8px;
-}
-
-.portal-profile-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 5px 10px;
-  font-size: 12px;
-  background: var(--accent-soft);
-  color: var(--accent);
-  border: 1px solid rgb(29 78 111 / 18%);
-  border-radius: 999px;
-}
-
-.portal-chip-remove {
-  border: none;
-  background: transparent;
-  color: inherit;
-  font-size: 15px;
-  line-height: 1;
-  cursor: pointer;
-  padding: 0 2px;
-}
-
 .portal-course-filter {
   padding: 6px 10px;
   font: inherit;

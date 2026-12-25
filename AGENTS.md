@@ -15,7 +15,7 @@ JAVA_HOME=/usr/lib/jvm/java-17-openjdk nohup mvn -f backend/pom.xml spring-boot:
 cd frontend && nohup npm run dev > ../.run/frontend.log 2>&1 &
 ```
 
-`run.sh` в текущем окружении зависает. Готовность: `curl` на `:8080/api/v1/templates` и `:5173/` → 200.
+`run.sh` в текущем окружении зависает. Готовность: `curl` на `:8080/api/v1/templates` без сессии → 401, на `:5173/` → 200.
 
 ```bash
 JAVA_HOME=/usr/lib/jvm/java-17-openjdk mvn -f backend/pom.xml test
@@ -57,7 +57,7 @@ Frontend: HTTP только через `api/client.js`; иконки из `Icon.
 
 ## Схема и API
 
-- Схема — только Flyway `V1…V12`. Применённые миграции не переписывать; изменение — новый `V13__*.sql`.
+- Схема — только Flyway `V1…V13`. Применённые миграции не переписывать; изменение — новый `V14__*.sql`.
   `ddl-auto: validate`: сущности и схема должны совпадать (snake_case).
 - Пересечения уроков и каскадный сдвиг тем — в БД: триггер `check_lesson_overlap` (SQLSTATE `PZ001`
   → `409 SLOT_CONFLICT`) и функция `cancel_lesson_and_reassign`; не дублировать в Java. Единственное
@@ -70,6 +70,9 @@ Frontend: HTTP только через `api/client.js`; иконки из `Icon.
 - Аутентификация репетиторов включена (`SecurityConfig`, `JwtAuthenticationFilter`): `/api/v1/**`
   требует JWT (`Authorization: Bearer` или `HttpOnly` cookie `infsys_access` / `infsys_refresh`),
   кроме `/api/v1/auth/{register,login,refresh,logout}` и публичного портала учеников `/api/v1/portal/**`.
+  Кабинет ученика открывается по `/s/:token`: одна ссылка даёт доступ только к расписанию, курсам и
+  видимым материалам одного профиля. API `/api/v1/portal/{shareToken}` проверяет актуальность ссылки
+  на каждом запросе, включая файлы. V13 удаляет прежние общие кабинеты, но сохраняет исходные ссылки.
   Демо-учётка из `seed.sql`: `demo@example.test` / `demo` (`{noop}demo`).
   Исключение — MCP-эндпоинт `/mcp`: у него собственная bearer-авторизация по токенам `mcp_tokens`,
   не зависящая от браузера (см. раздел «MCP-сервер»).

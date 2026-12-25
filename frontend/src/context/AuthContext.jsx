@@ -10,7 +10,7 @@ import {
 const AuthContext = createContext(null)
 
 function isPublicPortalPath(pathname) {
-  return pathname.startsWith('/s/') || pathname === '/portal' || pathname.startsWith('/portal/')
+  return pathname.startsWith('/s/')
 }
 
 export function AuthProvider({ children }) {

@@ -4,8 +4,6 @@ import FullCalendar from '@fullcalendar/react'
 import timeGridPlugin from '@fullcalendar/timegrid'
 import ruLocale from '@fullcalendar/core/locales/ru'
 import {
-  attachToStudentPortal,
-  detachPortalProfile,
   fetchPortalMaterialBlob,
   fetchStudentPortal,
   getPortalMaterialFileUrl,
@@ -21,165 +19,69 @@ import {
 } from '../utils/dateTime'
 
 function renderPortalEventContent(arg) {
-  const { tutorEmail, topics, status } = arg.event.extendedProps
+  const { topics, status } = arg.event.extendedProps
   const statusMeta = LESSON_STATUS_META[status] || LESSON_STATUS_META.SCHEDULED
   const topicText = (topics || [])
     .map((t) => (t.courseTitle ? `${t.courseTitle}: ${t.title}` : t.title))
     .join('; ')
-  const titleParts = [
-    formatTimeRange(arg.event.start, arg.event.end),
-    statusMeta.label,
-    tutorEmail,
-    topicText,
-  ].filter(Boolean)
+  const title = [formatTimeRange(arg.event.start, arg.event.end), statusMeta.label, topicText]
+    .filter(Boolean).join(' — ')
 
   return (
-    <div className="fc-custom-lesson" title={titleParts.join(' — ')}>
+    <div className="fc-custom-lesson" title={title}>
       <div className="fc-lesson-head">
-        <span className="fc-lesson-name">{topicText || tutorEmail}</span>
-      </div>
-      <div className="fc-lesson-text">
-        <span>{tutorEmail}</span>
+        <span className="fc-lesson-name">{topicText || 'Занятие'}</span>
       </div>
     </div>
   )
 }
 
 export default function StudentPortalPage() {
-  const { token, portalToken: routePortalToken } = useParams()
+  const { token } = useParams()
+  return <StudentPortal key={token} token={token} />
+}
 
+function StudentPortal({ token }) {
   const [portal, setPortal] = useState(null)
   const [loading, setLoading] = useState(true)
-  const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const [linkInput, setLinkInput] = useState('')
   const [selectedCourseId, setSelectedCourseId] = useState('all')
   const [lessonModalData, setLessonModalData] = useState(null)
   const [previewMaterial, setPreviewMaterial] = useState(null)
-  const [copiedMerged, setCopiedMerged] = useState(false)
   const [range, setRange] = useState(null)
 
-  const loadInitialPortal = useCallback(async (activeRange) => {
-    setLoading(true)
-    setError('')
-    try {
-      const params = activeRange
-        ? { from: activeRange.from, to: activeRange.to }
-        : {}
-      const data = token
-        ? await attachToStudentPortal({ tokenOrUrl: token, strictMerge: false, ...params })
-        : await fetchStudentPortal({
-            portalToken: routePortalToken || undefined,
-            ...params,
-          })
-      setPortal(data)
-    } catch (requestError) {
-      setError(requestError.message || 'Не удалось загрузить кабинет ученика')
-    } finally {
-      setLoading(false)
-    }
-  }, [token, routePortalToken])
-
   useEffect(() => {
-    loadInitialPortal(null)
-  }, [loadInitialPortal])
-
-  const reloadPortalRange = useCallback(
-    async (nextRange) => {
-      if (!portal?.portalToken) return
-      try {
-        const data = await fetchStudentPortal({
-          portalToken: routePortalToken || portal.portalToken,
-          from: nextRange.from,
-          to: nextRange.to,
-        })
-        setPortal(data)
-      } catch (requestError) {
-        setError(requestError.message || 'Не удалось обновить расписание')
-      }
-    },
-    [portal?.portalToken, routePortalToken],
-  )
-
-  const handleDatesSet = useCallback(
-    (dateInfo) => {
-      const next = {
-        from: dateInfo.start.toISOString(),
-        to: dateInfo.end.toISOString(),
-      }
-      setRange(next)
-      if (portal?.portalToken) {
-        reloadPortalRange(next)
-      }
-    },
-    [portal?.portalToken, reloadPortalRange],
-  )
-
-  const handleAttachExtra = async (event) => {
-    event.preventDefault()
-    if (!linkInput.trim()) return
-    setBusy(true)
-    setError('')
-    try {
-      const updated = await attachToStudentPortal({
-        tokenOrUrl: linkInput.trim(),
-        portalToken: routePortalToken || portal?.portalToken,
-        strictMerge: true,
-        ...(range || {}),
+    let active = true
+    fetchStudentPortal(token, range || {})
+      .then((data) => {
+        if (active) {
+          setPortal(data)
+          setError('')
+        }
       })
-      setPortal(updated)
-      setLinkInput('')
-    } catch (requestError) {
-      setError(requestError.message || 'Ссылка недействительна')
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  const handleDetachProfile = async (studentId) => {
-    if (!portal?.portalToken) return
-    setBusy(true)
-    setError('')
-    try {
-      const updated = await detachPortalProfile(studentId, {
-        portalToken: routePortalToken || portal.portalToken,
+      .catch((requestError) => {
+        if (!active) return
+        if (requestError.status === 404) setPortal(null)
+        setError(requestError.message || 'Не удалось загрузить кабинет ученика')
       })
-      setPortal(updated)
-      setLessonModalData(null)
-    } catch (requestError) {
-      setError(requestError.message)
-    } finally {
-      setBusy(false)
-    }
-  }
+      .finally(() => {
+        if (active) setLoading(false)
+      })
+    return () => { active = false }
+  }, [token, range])
 
-  const handleCopyMergedLink = async () => {
-    if (!portal?.portalToken) return
-    const mergedUrl = `${window.location.origin}/portal/${portal.portalToken}`
-    try {
-      await navigator.clipboard?.writeText(mergedUrl)
-      setCopiedMerged(true)
-      window.setTimeout(() => setCopiedMerged(false), 2000)
-    } catch {
-      setCopiedMerged(false)
-    }
-  }
+  const handleDatesSet = useCallback(({ start, end }) => {
+    const from = start.toISOString()
+    const to = end.toISOString()
+    setRange((current) => current?.from === from && current?.to === to ? current : { from, to })
+  }, [])
 
-  const fetchBlob = useCallback(
-    (materialId) => fetchPortalMaterialBlob(materialId, routePortalToken || portal?.portalToken),
-    [routePortalToken, portal?.portalToken],
-  )
+  const fetchBlob = useCallback((id) => fetchPortalMaterialBlob(id, token), [token])
+  const getDownloadUrl = useCallback((id) => getPortalMaterialFileUrl(id, token, true), [token])
 
-  const getDownloadUrl = useCallback(
-    (materialId) =>
-      getPortalMaterialFileUrl(materialId, routePortalToken || portal?.portalToken, true),
-    [routePortalToken, portal?.portalToken],
-  )
-
-  const profiles = portal?.profiles || []
   const courses = portal?.courses || []
   const lessons = portal?.lessons || []
-  const studentDisplayName = profiles[0]?.studentName || ''
+  const studentDisplayName = portal?.studentName
 
   const visibleCourses =
     selectedCourseId === 'all'
@@ -211,70 +113,15 @@ export default function StudentPortalPage() {
             </div>
           </div>
         </div>
-        {portal?.portalToken && (
-          <div className="topbar-meta">
-            <button
-              type="button"
-              className="ghost-button"
-              onClick={handleCopyMergedLink}
-            >
-              {copiedMerged ? 'Ссылка кабинета скопирована' : 'Скопировать общую ссылку'}
-            </button>
-          </div>
-        )}
+        {portal && <div className="topbar-meta"><span className="pill">{portal.tutorEmail}</span></div>}
       </header>
 
       <main className="page-container">
         {error && <p className="alert">{error}</p>}
 
-        <section className="card stack-sm">
-          <div className="portal-connect-row">
-            <div className="stack-xs">
-              <h2>Подключённые репетиторы ({profiles.length})</h2>
-              {profiles.length === 0 ? (
-                <p className="empty-note">
-                  {loading
-                    ? 'Загружаю доступ…'
-                    : 'Нет активных ссылок. Вставьте ссылку от репетитора ниже.'}
-                </p>
-              ) : (
-                <div className="chips">
-                  {profiles.map((profile) => (
-                    <span key={profile.studentId} className="portal-profile-chip">
-                      <span>{profile.tutorEmail}</span>
-                      <button
-                        type="button"
-                        className="portal-chip-remove"
-                        onClick={() => handleDetachProfile(profile.studentId)}
-                        disabled={busy}
-                        aria-label={`Отвязать репетитора ${profile.tutorEmail}`}
-                        title={`Убрать курсы репетитора ${profile.tutorEmail} из этого окна`}
-                      >
-                        ×
-                      </button>
-                    </span>
-                  ))}
-                </div>
-              )}
-            </div>
+        {loading && <p className="empty-note">Загружаю кабинет…</p>}
 
-            <form className="portal-attach-form" onSubmit={handleAttachExtra}>
-              <input
-                type="text"
-                placeholder="Ссылка другого репетитора для этого ученика…"
-                value={linkInput}
-                onChange={(event) => setLinkInput(event.target.value)}
-                disabled={busy}
-                aria-label="Ссылка или код от репетитора"
-              />
-              <button type="submit" className="primary-button" disabled={busy || !linkInput.trim()}>
-                Добавить
-              </button>
-            </form>
-          </div>
-        </section>
-
-        {profiles.length > 0 && (
+        {portal && (
           <>
             <section className="card calendar-shell portal-calendar-shell">
               <div className="section-head">
@@ -323,7 +170,7 @@ export default function StudentPortalPage() {
                     <option value="all">Все курсы ({courses.length})</option>
                     {courses.map((course) => (
                       <option key={course.id} value={course.id}>
-                        {course.title} ({course.tutorEmail})
+                        {course.title}
                       </option>
                     ))}
                   </select>
@@ -331,17 +178,14 @@ export default function StudentPortalPage() {
               </div>
 
               {visibleCourses.length === 0 ? (
-                <p className="empty-note">По подключённым профилям пока нет курсов.</p>
+                <p className="empty-note">Курсов пока нет.</p>
               ) : (
                 <div className="stack-lg">
                   {visibleCourses.map((course) => (
                     <article key={course.id} className="portal-course-card">
                       <div className="section-head">
                         <div>
-                          <div className="curriculum-title-row">
-                            <h3>{course.title}</h3>
-                            <span className="meta-chip">{course.tutorEmail}</span>
-                          </div>
+                          <h3>{course.title}</h3>
                           {course.description && <p className="card-hint">{course.description}</p>}
                         </div>
                       </div>
@@ -475,15 +319,17 @@ export default function StudentPortalPage() {
       </main>
 
       <StudentLessonModal
-        modalData={lessonModalData}
+        modalData={portal ? lessonModalData : null}
         courses={courses}
+        tutorEmail={portal?.tutorEmail}
+        studentName={studentDisplayName}
         onClose={() => setLessonModalData(null)}
         onPreviewMaterial={(material) => setPreviewMaterial(material)}
         getDownloadUrl={getDownloadUrl}
       />
 
       <MaterialPreviewModal
-        material={previewMaterial}
+        material={portal ? previewMaterial : null}
         onClose={() => setPreviewMaterial(null)}
         fetchBlob={fetchBlob}
         getDownloadUrl={getDownloadUrl}

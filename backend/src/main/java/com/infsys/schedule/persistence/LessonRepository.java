@@ -32,12 +32,13 @@ public interface LessonRepository extends JpaRepository<Lesson, Long> {
 
     @Query("""
             select lesson from Lesson lesson
-            where lesson.studentId in :studentIds
+            where lesson.tutorId = :tutorId and lesson.studentId = :studentId
               and lesson.startAt < :to
               and lesson.endAt > :from
             order by lesson.startAt, lesson.id
             """)
-    List<Lesson> findStudentCalendarLessons(@Param("studentIds") Collection<Long> studentIds,
+    List<Lesson> findStudentCalendarLessons(@Param("tutorId") long tutorId,
+                                            @Param("studentId") long studentId,
                                             @Param("from") Instant from, @Param("to") Instant to);
 
     @Query("""
