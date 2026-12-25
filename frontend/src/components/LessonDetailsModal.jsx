@@ -313,7 +313,7 @@ export default function LessonDetailsModal({
                 ) : plans.length === 0 ? (
                   <div className="stack-sm">
                     <p className="empty-note">
-                      У ученика пока нет учебного плана. Создайте его в разделе «Ученики и планы».
+                      У ученика пока нет учебного плана. Создайте его в разделе «Ученики».
                     </p>
                     <Link to={`/students/${lesson.studentId}`} className="ghost-button link-button" onClick={onClose}>
                       Перейти к созданию курса

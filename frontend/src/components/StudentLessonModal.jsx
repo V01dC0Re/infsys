@@ -1,46 +1,10 @@
-import Icon from './Icon'
+import PortalMaterialRow from './PortalMaterialRow'
 import {
   LESSON_STATUS_META,
-  formatBytes,
   formatFullDate,
   formatShortDateTime,
   formatTimeRange,
 } from '../utils/dateTime'
-
-function MaterialRow({ material, onPreview, getDownloadUrl }) {
-  return (
-    <li className="portal-material-card">
-      <div className="portal-material-info">
-        <Icon name="file" size={16} />
-        <div className="portal-material-meta">
-          <strong>{material.originalName}</strong>
-          <span className="empty-note">
-            {formatBytes(material.sizeBytes)}
-            {material.inherited ? ' · из шаблона курса' : ''}
-          </span>
-        </div>
-      </div>
-      <div className="action-group">
-        {material.previewable && (
-          <button
-            type="button"
-            className="ghost-button portal-download-link"
-            onClick={() => onPreview(material)}
-          >
-            Открыть
-          </button>
-        )}
-        <a
-          href={getDownloadUrl(material.id)}
-          download={material.originalName}
-          className="primary-button link-button portal-download-link"
-        >
-          Скачать
-        </a>
-      </div>
-    </li>
-  )
-}
 
 export default function StudentLessonModal({
   modalData,
@@ -49,7 +13,7 @@ export default function StudentLessonModal({
   studentName,
   onClose,
   onPreviewMaterial,
-  getDownloadUrl,
+  fetchDownload,
 }) {
   if (!modalData) {
     return null
@@ -125,11 +89,11 @@ export default function StudentLessonModal({
               {lesson.materials?.length > 0 ? (
                 <ul className="portal-materials-list">
                   {lesson.materials.map((material) => (
-                    <MaterialRow
+                    <PortalMaterialRow
                       key={material.id}
                       material={material}
                       onPreview={onPreviewMaterial}
-                      getDownloadUrl={getDownloadUrl}
+                      fetchDownload={fetchDownload}
                     />
                   ))}
                 </ul>
@@ -143,11 +107,11 @@ export default function StudentLessonModal({
                 <strong>Общие материалы курса «{course.title}» ({course.materials.length})</strong>
                 <ul className="portal-materials-list">
                   {course.materials.map((material) => (
-                    <MaterialRow
+                    <PortalMaterialRow
                       key={`course-${course.id}-${material.id}`}
                       material={material}
                       onPreview={onPreviewMaterial}
-                      getDownloadUrl={getDownloadUrl}
+                      fetchDownload={fetchDownload}
                     />
                   ))}
                 </ul>
@@ -242,11 +206,11 @@ export default function StudentLessonModal({
                   {courseLesson?.materials?.length > 0 ? (
                     <ul className="portal-materials-list">
                       {courseLesson.materials.map((material) => (
-                        <MaterialRow
+                        <PortalMaterialRow
                           key={`lesson-${topic.id}-${material.id}`}
                           material={material}
                           onPreview={onPreviewMaterial}
-                          getDownloadUrl={getDownloadUrl}
+                          fetchDownload={fetchDownload}
                         />
                       ))}
                     </ul>
@@ -268,11 +232,11 @@ export default function StudentLessonModal({
                     <span className="empty-note">Курс «{course.title}»</span>
                     <ul className="portal-materials-list">
                       {course.materials.map((material) => (
-                        <MaterialRow
+                        <PortalMaterialRow
                           key={`cal-course-${course.id}-${material.id}`}
                           material={material}
                           onPreview={onPreviewMaterial}
-                          getDownloadUrl={getDownloadUrl}
+                          fetchDownload={fetchDownload}
                         />
                       ))}
                     </ul>

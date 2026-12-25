@@ -182,7 +182,7 @@ export default function MaterialsPage() {
 
   return (
     <div className="app">
-      <AppHeader subtitle="Учебные файлы и дисковая квота" />
+      <AppHeader />
 
       <main className="page-container">
         <div className="page-header-row">

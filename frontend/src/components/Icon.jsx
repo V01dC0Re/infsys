@@ -62,6 +62,12 @@ const PATHS = {
       <path d="M14 3v5h5" />
     </>
   ),
+  download: (
+    <>
+      <path d="M12 3v13m-5-5 5 5 5-5" />
+      <path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" />
+    </>
+  ),
   upload: (
     <>
       <path d="M12 16V4" />

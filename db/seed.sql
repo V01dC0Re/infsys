@@ -226,8 +226,8 @@ INSERT INTO student_lessons
 -- ---------------------------------------------------------------------
 -- 8. Материалы: библиотека, привязка к курсам и урокам, наследование
 --
--- Файлы в этом наборе — только метаданные: демо-скрипт не кладёт блобы
--- в хранилище. Метаданные показывают модель:
+-- Файлы лежат в db/materials; ./run.sh seed копирует их в хранилище.
+-- Привязки показывают модель:
 --   * шаблон курса 1 и его уроки 1–2 имеют материалы;
 --   * курс 1 переопределяет набор курса (override_materials), курс 3
 --     наследует материалы шаблона;
@@ -235,10 +235,10 @@ INSERT INTO student_lessons
 --     список зафиксирован снимком.
 -- ---------------------------------------------------------------------
 INSERT INTO materials (id, owner_id, original_name, storage_key, mime_type, size_bytes, status) VALUES
-    (1, 1, 'Конспект: линейные уравнения.pdf', 'seed-linear-equations.pdf', 'application/pdf', 245760, 'READY'),
-    (2, 1, 'Памятка: дискриминант.txt',        'seed-discriminant.txt',    'text/plain',      2048,   'READY'),
-    (3, 1, 'Разбор: метод интервалов.pdf',     'seed-intervals.pdf',       'application/pdf', 180224, 'READY'),
-    (4, 1, 'Своя подборка задач.txt',          'seed-own-tasks.txt',       'text/plain',      4096,   'READY');
+    (1, 1, 'Конспект: линейные уравнения.pdf', 'seed-linear-equations.pdf', 'application/pdf', 25912, 'READY'),
+    (2, 1, 'Памятка: дискриминант.txt',        'seed-discriminant.txt',    'text/plain',       378, 'READY'),
+    (3, 1, 'Разбор: метод интервалов.pdf',     'seed-intervals.pdf',       'application/pdf', 25772, 'READY'),
+    (4, 1, 'Своя подборка задач.txt',          'seed-own-tasks.txt',       'text/plain',       298, 'READY');
 
 -- Материалы курса-шаблона «Алгебра: базовый курс» (id 1).
 INSERT INTO template_course_materials (template_id, material_id, position) VALUES

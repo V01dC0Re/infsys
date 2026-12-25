@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react'
 import { fetchMaterialBlob, getMaterialFileUrl } from '../api/client'
+import MaterialDownloadButton from './MaterialDownloadButton'
 import { formatBytes } from '../utils/dateTime'
 
 export default function MaterialPreviewModal({
   material,
   onClose,
   fetchBlob,
-  getDownloadUrl,
+  fetchDownload,
 }) {
   const [state, setState] = useState({ loading: false, url: '', text: null, error: '' })
 
@@ -90,13 +91,14 @@ export default function MaterialPreviewModal({
             )
           )}
           <div className="modal-actions">
-            <a
-              href={getDownloadUrl ? getDownloadUrl(material.id) : getMaterialFileUrl(material.id, true)}
-              download={material.originalName}
-              className="ghost-button link-button"
-            >
-              Скачать оригинал
-            </a>
+            {fetchDownload ? (
+              <MaterialDownloadButton key={material.id} material={material} fetchDownload={fetchDownload} />
+            ) : (
+              <a href={getMaterialFileUrl(material.id, true)} download={material.originalName}
+                className="ghost-button link-button">
+                Скачать оригинал
+              </a>
+            )}
             <button type="button" className="primary-button" onClick={onClose}>
               Закрыть
             </button>

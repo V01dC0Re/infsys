@@ -144,10 +144,13 @@ export async function logoutTutor() {
 
 // ---------- Расписание и свободные окна ----------
 
-export function findSlots({ from, to, durationMinutes, excludeLessonId }) {
+export function findSlots({ from, to, durationMinutes, excludeLessonId, bufferMinutes }) {
   const params = { from, to, durationMinutes: String(durationMinutes) }
   if (excludeLessonId != null) {
     params.excludeLessonId = String(excludeLessonId)
+  }
+  if (bufferMinutes != null) {
+    params.bufferMinutes = String(bufferMinutes)
   }
   const query = new URLSearchParams(params)
   return request(`/schedule/slots?${query}`)
@@ -582,13 +585,13 @@ export function fetchStudentPortal(shareToken, { from, to } = {}) {
   })
 }
 
-export function getPortalMaterialFileUrl(materialId, shareToken, download = false) {
+function getPortalMaterialFileUrl(materialId, shareToken, download = false) {
   const suffix = download ? '?download=true' : ''
   return `${API}/portal/${encodeURIComponent(shareToken)}/materials/${materialId}/file${suffix}`
 }
 
-export async function fetchPortalMaterialBlob(materialId, shareToken) {
-  const response = await fetch(getPortalMaterialFileUrl(materialId, shareToken), {
+export async function fetchPortalMaterialBlob(materialId, shareToken, download = false) {
+  const response = await fetch(getPortalMaterialFileUrl(materialId, shareToken, download), {
     credentials: 'omit',
   })
   if (!response.ok) {

@@ -24,7 +24,6 @@ vi.mock('@fullcalendar/react', () => ({
 vi.mock('../api/client', () => ({
   fetchStudentPortal: vi.fn(),
   fetchPortalMaterialBlob: vi.fn(),
-  getPortalMaterialFileUrl: vi.fn((id, token) => `/api/v1/portal/${token}/materials/${id}/file?download=true`),
   fetchMaterialBlob: vi.fn(),
   getMaterialFileUrl: vi.fn(),
 }))
@@ -67,9 +66,11 @@ describe('StudentPortalPage', () => {
 
     expect(await screen.findByText('formulas.pdf')).toBeInTheDocument()
     expect(screen.getByText('tasks.txt')).toBeInTheDocument()
-    expect(screen.getAllByRole('link', { name: 'Скачать' })[0]).toHaveAttribute(
-      'href', '/api/v1/portal/share-math/materials/77/file?download=true',
-    )
+    api.fetchPortalMaterialBlob.mockRejectedValueOnce(new Error('Файл материала отсутствует в хранилище'))
+    await user.click(screen.getByRole('button', { name: 'Скачать formulas.pdf' }))
+    expect(api.fetchPortalMaterialBlob).toHaveBeenCalledWith(77, 'share-math', true)
+    expect(await screen.findByRole('alert')).toHaveTextContent('Файл материала отсутствует в хранилище')
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     expect(api.fetchStudentPortal).toHaveBeenCalledWith('share-math', {})
 
     await user.click(screen.getByRole('button', { name: 'Открыть занятие' }))

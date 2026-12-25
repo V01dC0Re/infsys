@@ -34,7 +34,11 @@ export default function CalendarPage() {
   const [range, setRange] = useState(null)
   const [title, setTitle] = useState('')
   const [viewType, setViewType] = useState('timeGridWeek')
-  const [bufferMinutes, setBufferMinutes] = useState(5)
+  const [requiredBuffer, setRequiredBuffer] = useState(null)
+  const [searchBuffer, setSearchBuffer] = useState('')
+  const requestedBuffer = searchBuffer === '' ? undefined : Number(searchBuffer)
+  const invalidBuffer = requestedBuffer !== undefined &&
+    (!Number.isInteger(requestedBuffer) || requestedBuffer < 0 || requestedBuffer > 1440)
   const [workDay, setWorkDay] = useState({ start: '08:00', end: '23:00' })
   const [lessons, setLessons] = useState([])
   const [slots, setSlots] = useState([])
@@ -81,23 +85,25 @@ export default function CalendarPage() {
     if (!range) {
       return
     }
+    const current = ++requestId.current
     if (rangeTooWide(range.from, range.to)) {
+      setLoading(false)
       setLessons([])
       setSlots([])
       setError('Показывать можно не больше 31 дня за раз')
       return
     }
 
-    const current = ++requestId.current
     setLoading(true)
+    setSlots([])
     setError('')
 
     const fromIso = range.from.toISOString()
     const toIso = range.to.toISOString()
 
     const lessonsPromise = fetchLessons({ from: fromIso, to: toIso, includeCancelled })
-    const slotsPromise = showFreeSlots
-      ? findSlots({ from: fromIso, to: toIso, durationMinutes: duration })
+    const slotsPromise = showFreeSlots && !invalidBuffer
+      ? findSlots({ from: fromIso, to: toIso, durationMinutes: duration, bufferMinutes: requestedBuffer })
       : Promise.resolve(null)
 
     Promise.all([lessonsPromise, slotsPromise])
@@ -105,7 +111,7 @@ export default function CalendarPage() {
         if (current !== requestId.current) return
         setLessons(lessonsRes.lessons || [])
         if (typeof lessonsRes.bufferMinutes === 'number') {
-          setBufferMinutes(lessonsRes.bufferMinutes)
+          setRequiredBuffer(lessonsRes.bufferMinutes)
         }
         if (slotsRes?.workStart && slotsRes?.workEnd) {
           setWorkDay({ start: slotsRes.workStart, end: slotsRes.workEnd })
@@ -119,7 +125,7 @@ export default function CalendarPage() {
       .finally(() => {
         if (current === requestId.current) setLoading(false)
       })
-  }, [range, duration, showFreeSlots, includeCancelled, reloadNonce])
+  }, [range, duration, showFreeSlots, includeCancelled, reloadNonce, requestedBuffer, invalidBuffer])
 
   const events = useMemo(() => {
     const lessonEvents = lessons.map((lesson) => {
@@ -205,11 +211,7 @@ export default function CalendarPage() {
 
   return (
     <div className="app">
-      <AppHeader
-        subtitle="Расписание занятий и свободные окна"
-        bufferMinutes={bufferMinutes}
-        workDay={workDay}
-      />
+      <AppHeader />
 
       <main className="layout">
         <aside className="panel">
@@ -260,6 +262,26 @@ export default function CalendarPage() {
                 onChange={(event) => setDuration(Math.max(5, Number(event.target.value) || 5))}
               />
             </label>
+            <label className="field">
+              <span>Пауза между занятиями, мин</span>
+              <input
+                type="number"
+                min="0"
+                max="1440"
+                step="1"
+                value={searchBuffer}
+                placeholder={requiredBuffer == null ? undefined : String(requiredBuffer)}
+                disabled={!showFreeSlots}
+                aria-describedby="slot-buffer-hint"
+                aria-invalid={invalidBuffer || undefined}
+                onChange={(event) => setSearchBuffer(event.target.value)}
+              />
+            </label>
+            <p id="slot-buffer-hint" className="card-hint">
+              {invalidBuffer ? 'Укажите целое число от 0 до 1440.' : requiredBuffer == null
+                ? 'Только для поиска. Пустое поле — пауза по умолчанию.'
+                : `Только для поиска. Минимум по расписанию — ${requiredBuffer} мин.`}
+            </p>
           </section>
 
           <section className="card">

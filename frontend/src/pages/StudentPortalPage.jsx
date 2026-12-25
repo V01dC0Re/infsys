@@ -6,14 +6,12 @@ import ruLocale from '@fullcalendar/core/locales/ru'
 import {
   fetchPortalMaterialBlob,
   fetchStudentPortal,
-  getPortalMaterialFileUrl,
 } from '../api/client'
-import Icon from '../components/Icon'
+import PortalMaterialRow from '../components/PortalMaterialRow'
 import MaterialPreviewModal from '../components/MaterialPreviewModal'
 import StudentLessonModal from '../components/StudentLessonModal'
 import {
   LESSON_STATUS_META,
-  formatBytes,
   formatShortDateTime,
   formatTimeRange,
 } from '../utils/dateTime'
@@ -77,7 +75,7 @@ function StudentPortal({ token }) {
   }, [])
 
   const fetchBlob = useCallback((id) => fetchPortalMaterialBlob(id, token), [token])
-  const getDownloadUrl = useCallback((id) => getPortalMaterialFileUrl(id, token, true), [token])
+  const fetchDownload = useCallback((id) => fetchPortalMaterialBlob(id, token, true), [token])
 
   const courses = portal?.courses || []
   const lessons = portal?.lessons || []
@@ -191,31 +189,12 @@ function StudentPortal({ token }) {
                       </div>
 
                       {course.materials?.length > 0 && (
-                        <div className="lesson-materials">
-                          <div className="lesson-materials-head">
-                            <strong>Общие файлы курса ({course.materials.length})</strong>
-                          </div>
-                          <ul className="lesson-materials-list">
+                        <div className="stack-xs">
+                          <strong>Общие файлы курса ({course.materials.length})</strong>
+                          <ul className="portal-materials-list">
                             {course.materials.map((material) => (
-                              <li key={material.id} className="lesson-material-row">
-                                <button
-                                  type="button"
-                                  className="material-link-btn"
-                                  onClick={() => setPreviewMaterial(material)}
-                                  title={material.previewable ? 'Открыть просмотр' : 'Информация о файле'}
-                                >
-                                  <Icon name="file" size={14} />
-                                  <span>{material.originalName}</span>
-                                  <span className="empty-note">{formatBytes(material.sizeBytes)}</span>
-                                </button>
-                                <a
-                                  href={getDownloadUrl(material.id)}
-                                  download={material.originalName}
-                                  className="ghost-button link-button portal-download-link"
-                                >
-                                  Скачать
-                                </a>
-                              </li>
+                              <PortalMaterialRow key={material.id} material={material}
+                                onPreview={setPreviewMaterial} fetchDownload={fetchDownload} />
                             ))}
                           </ul>
                         </div>
@@ -226,23 +205,16 @@ function StudentPortal({ token }) {
                           {course.lessons.map((lesson, index) => (
                             <li
                               key={lesson.id}
-                              className="curriculum-row portal-lesson-clickable"
-                              role="button"
-                              tabIndex={0}
-                              onClick={() =>
-                                setLessonModalData({ kind: 'course-lesson', course, lesson })
-                              }
-                              onKeyDown={(event) => {
-                                if (event.key === 'Enter' || event.key === ' ') {
-                                  event.preventDefault()
-                                  setLessonModalData({ kind: 'course-lesson', course, lesson })
-                                }
-                              }}
+                              className="curriculum-row curriculum-row-col"
                             >
-                              <div className="curriculum-main">
+                              <button
+                                type="button"
+                                className="curriculum-main portal-lesson-clickable"
+                                onClick={() => setLessonModalData({ kind: 'course-lesson', course, lesson })}
+                              >
                                 <span className="topic-pos">#{index + 1}</span>
-                                <div className="curriculum-body">
-                                  <div className="curriculum-title-row">
+                                <span className="curriculum-body">
+                                  <span className="curriculum-title-row">
                                     <strong className={lesson.completed ? 'topic-done' : ''}>
                                       {lesson.title}
                                     </strong>
@@ -252,13 +224,13 @@ function StudentPortal({ token }) {
                                         Файлов: {lesson.materials.length}
                                       </span>
                                     )}
-                                  </div>
+                                  </span>
                                   {lesson.description && (
-                                    <p className="curriculum-desc">{lesson.description}</p>
+                                    <span className="curriculum-desc">{lesson.description}</span>
                                   )}
-                                </div>
+                                </span>
                                 <span className="portal-open-hint">Подробнее →</span>
-                              </div>
+                              </button>
 
                               {lesson.assignedLesson && (
                                 <div className="curriculum-assign">
@@ -277,29 +249,10 @@ function StudentPortal({ token }) {
                               )}
 
                               {lesson.materials?.length > 0 && (
-                                <ul
-                                  className="lesson-materials-list"
-                                  onClick={(event) => event.stopPropagation()}
-                                >
+                                <ul className="portal-materials-list">
                                   {lesson.materials.map((material) => (
-                                    <li key={material.id} className="lesson-material-row">
-                                      <button
-                                        type="button"
-                                        className="material-link-btn"
-                                        onClick={() => setPreviewMaterial(material)}
-                                      >
-                                        <Icon name="file" size={14} />
-                                        <span>{material.originalName}</span>
-                                        <span className="empty-note">{formatBytes(material.sizeBytes)}</span>
-                                      </button>
-                                      <a
-                                        href={getDownloadUrl(material.id)}
-                                        download={material.originalName}
-                                        className="ghost-button link-button portal-download-link"
-                                      >
-                                        Скачать
-                                      </a>
-                                    </li>
+                                    <PortalMaterialRow key={material.id} material={material}
+                                      onPreview={setPreviewMaterial} fetchDownload={fetchDownload} />
                                   ))}
                                 </ul>
                               )}
@@ -325,14 +278,14 @@ function StudentPortal({ token }) {
         studentName={studentDisplayName}
         onClose={() => setLessonModalData(null)}
         onPreviewMaterial={(material) => setPreviewMaterial(material)}
-        getDownloadUrl={getDownloadUrl}
+        fetchDownload={fetchDownload}
       />
 
       <MaterialPreviewModal
         material={portal ? previewMaterial : null}
         onClose={() => setPreviewMaterial(null)}
         fetchBlob={fetchBlob}
-        getDownloadUrl={getDownloadUrl}
+        fetchDownload={fetchDownload}
       />
     </div>
   )

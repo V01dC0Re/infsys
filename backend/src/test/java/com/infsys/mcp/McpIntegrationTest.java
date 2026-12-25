@@ -2,6 +2,7 @@ package com.infsys.mcp;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.infsys.curriculum.application.StudentCourseService;
 import com.infsys.identity.application.JwtService;
 import com.infsys.identity.persistence.UserAccount;
 import com.infsys.identity.persistence.UserAccountRepository;
@@ -25,6 +26,7 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
@@ -54,6 +56,7 @@ class McpIntegrationTest {
     @Autowired private TestRestTemplate restTemplate;
     @Autowired private ObjectMapper objectMapper;
     @Autowired private JwtService jwtService;
+    @Autowired private StudentCourseService courseService;
     @LocalServerPort private int port;
 
     private final HttpClient http = HttpClient.newHttpClient();
@@ -140,6 +143,72 @@ class McpIntegrationTest {
         assertThat(cancelled.path("isError").asBoolean()).isFalse();
         var cancelledLesson = objectMapper.readTree(cancelled.path("content").get(0).path("text").asText());
         assertThat(cancelledLesson.path("status").asText()).isEqualTo("CANCELLED");
+    }
+
+    @Test
+    void newCalendarToolsRespectTokenScopesAndUpdateOwnedSchedule() throws Exception {
+        var tools = List.of("list_recurring_rules", "create_recurring_rule", "delete_recurring_rule",
+                "assign_lesson_topics", "list_lessons", "find_free_slots");
+        var readToken = createToken("Правила: чтение", List.of("list_recurring_rules"));
+        var readSession = initialize(readToken, null).headers().firstValue("Mcp-Session-Id").orElseThrow();
+        assertThat(listTools(readToken, readSession)).containsExactly("list_recurring_rules");
+        var day = LocalDate.now(ZoneOffset.UTC).plusDays(3);
+        var ruleArgs = Map.<String, Object>of(
+                "studentId", studentId, "recurrenceType", "INTERVAL_DAYS", "localTime", "13:00",
+                "timezone", "UTC", "durationMinutes", 60, "startsOn", day.toString(), "endsOn", day.toString());
+        assertThat(callPayload(readToken, readSession, "create_recurring_rule", ruleArgs).path("code").asText())
+                .isEqualTo("TOOL_NOT_ENABLED");
+
+        var token = createToken("Календарь", tools);
+        var session = initialize(token, null).headers().firstValue("Mcp-Session-Id").orElseThrow();
+        assertThat(listTools(token, session)).containsExactlyInAnyOrderElementsOf(tools);
+
+        var rule = callPayload(token, session, "create_recurring_rule", ruleArgs);
+        assertThat(rule.path("generatedCount").asInt()).isEqualTo(1);
+        long ruleId = rule.path("rule").path("id").asLong();
+        assertThat(callPayload(readToken, readSession, "list_recurring_rules", Map.of("studentId", studentId))
+                .path("rules").get(0).path("id").asLong()).isEqualTo(ruleId);
+
+        var from = day.atStartOfDay().atOffset(ZoneOffset.UTC).toString();
+        var to = day.plusDays(1).atStartOfDay().atOffset(ZoneOffset.UTC).toString();
+        var calendar = callPayload(token, session, "list_lessons", Map.of("from", from, "to", to));
+        JsonNode lesson = null;
+        for (var item : calendar.path("lessons")) {
+            if (item.path("recurringRuleId").asLong() == ruleId) {
+                lesson = item;
+                break;
+            }
+        }
+        assertThat(lesson).isNotNull();
+        var course = courseService.createCourse(tutorId, studentId, null, "Новый курс");
+        var withLesson = courseService.addOwnLesson(tutorId, course.id(), "Новая тема", null);
+        var topics = List.of(withLesson.lessons().get(0).id());
+        long lessonId = lesson.path("id").asLong();
+        int version = lesson.path("version").asInt();
+        assertThat(callPayload(token, session, "assign_lesson_topics", Map.of(
+                "lessonId", lessonId, "version", version + 1, "lessonIds", topics)).path("code").asText())
+                .isEqualTo("VERSION_CONFLICT");
+        assertThat(callPayload(token, session, "assign_lesson_topics", Map.of(
+                "lessonId", lessonId, "version", version, "lessonIds", topics))
+                .path("topics").get(0).path("title").asText()).isEqualTo("Новая тема");
+        assertThat(callPayload(token, session, "find_free_slots", Map.of(
+                "from", from, "to", to, "durationMinutes", 60, "bufferMinutes", 25))
+                .path("bufferMinutes").asInt()).isEqualTo(25);
+        assertThat(callPayload(token, session, "delete_recurring_rule", Map.of("ruleId", ruleId, "cancelFuture", true))
+                .path("deleted").asBoolean()).isTrue();
+        assertThat(callPayload(readToken, readSession, "list_recurring_rules", Map.of("studentId", studentId))
+                .path("rules").size()).isZero();
+        var allLessons = callPayload(token, session, "list_lessons", Map.of(
+                "from", from, "to", to, "includeCancelled", true)).path("lessons");
+        assertThat(allLessons).anySatisfy(item -> {
+            assertThat(item.path("id").asLong()).isEqualTo(lessonId);
+            assertThat(item.path("status").asText()).isEqualTo("CANCELLED");
+        });
+    }
+
+    private JsonNode callPayload(String token, String session, String tool, Map<String, Object> args) throws Exception {
+        var result = callTool(token, session, tool, args);
+        return objectMapper.readTree(result.path("content").get(0).path("text").asText());
     }
 
     @Test

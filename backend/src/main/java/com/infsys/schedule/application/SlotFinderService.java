@@ -38,11 +38,23 @@ public class SlotFinderService {
 
     @Transactional(readOnly = true)
     public SlotSearchResult search(long tutorId, Instant from, Instant to, Duration length, Long excludeLessonId) {
+        return search(tutorId, from, to, length, excludeLessonId, null);
+    }
+
+    @Transactional(readOnly = true)
+    public SlotSearchResult search(long tutorId, Instant from, Instant to, Duration length,
+                                   Long excludeLessonId, Integer requestedBufferMinutes) {
         RangeLimits.requireValidRange(from, to, "поиска");
+        if (requestedBufferMinutes != null && (requestedBufferMinutes < 0 || requestedBufferMinutes > 1440)) {
+            throw new IllegalArgumentException("Пауза между занятиями должна быть от 0 до 1440 минут");
+        }
         var tutor = accounts.findById(tutorId)
                 .orElseThrow(() -> new IllegalArgumentException("Преподаватель не найден"));
 
-        var buffer = Duration.ofMinutes(tutor.getBufferMinutes());
+        int requiredBuffer = tutor.getBufferMinutes();
+        int effectiveBuffer = requestedBufferMinutes == null ? requiredBuffer
+                : Math.max(requiredBuffer, requestedBufferMinutes);
+        var buffer = Duration.ofMinutes(effectiveBuffer);
         var busy = new ArrayList<FreeSlot>();
         for (var lesson : lessons.findCalendarLessons(tutorId, from.minus(buffer), to.plus(buffer))) {
             if (excludeLessonId != null && Objects.equals(lesson.getId(), excludeLessonId)) {
@@ -52,8 +64,8 @@ public class SlotFinderService {
                 busy.add(new FreeSlot(lesson.getStartAt(), lesson.getEndAt()));
             }
         }
-        var slots = finder.find(from, to, length, tutor.getBufferMinutes(), zone, workStart, workEnd, busy);
-        return new SlotSearchResult(zone.getId(), tutor.getBufferMinutes(), workStart, workEnd, slots);
+        var slots = finder.find(from, to, length, effectiveBuffer, zone, workStart, workEnd, busy);
+        return new SlotSearchResult(zone.getId(), effectiveBuffer, workStart, workEnd, slots);
     }
 
     public record SlotSearchResult(String timeZone, int bufferMinutes, LocalTime workStart, LocalTime workEnd,

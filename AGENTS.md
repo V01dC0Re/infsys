@@ -26,11 +26,14 @@ JAVA_HOME=/usr/lib/jvm/java-17-openjdk mvn -f backend/pom.xml test
 npm --prefix frontend test && npm --prefix frontend run lint && npm --prefix frontend run build
 ```
 
-Демо-данные (seed — только в пустую базу):
+Демо-данные (seed — только в пустую базу). После SQL-наполнения установите файлы;
+`./run.sh seed-files` восстанавливает их и в ранее наполненной базе, без сброса и перезаписи файлов.
+Если backend использует `MATERIALS_STORAGE_DIR`, передайте то же значение скрипту.
 
 ```bash
 docker exec -i infsys-postgres psql -U infsys -d infsys < db/reset.sql
 docker exec -i infsys-postgres psql -U infsys -d infsys < db/seed.sql
+./run.sh seed-files
 ```
 
 ## Структура и конвенции
@@ -64,6 +67,8 @@ Frontend: HTTP только через `api/client.js`; иконки из `Icon.
   исключение — `ScheduleService.ensureSlotAvailable`: его вызывает только генерация повторяющихся серий,
   чтобы поймать конфликт и пропустить занятую дату (ошибку триггера внутри транзакции не поймать —
   PostgreSQL её обрывает). Создание и перенос занятия проверку не вызывают, их отсекает триггер.
+  В «Подборе окон» `GET /api/v1/schedule/slots?bufferMinutes=…` может увеличить паузу только для
+  поиска: эффективная пауза — максимум из запроса и обязательного буфера репетитора.
 - Ошибки: `{code, message, fieldErrors}` из `ApiExceptionHandler`; перевод исключений в код и сообщение
   живёт в `common/application/ApiErrors` и общий для REST и MCP. `ConflictException` даёт 409 с доменным
   кодом; конкурентные правки — через `@Version` урока (`VERSION_CONFLICT`).
@@ -96,8 +101,11 @@ Frontend: HTTP только через `api/client.js`; иконки из `Icon.
   Доменные правила (владение, пересечения, версии, заморозка `DONE`) не дублировать.
 - Набор инструментов хранится у токена (`allowed_tools` через запятую в `mcp_tokens`); `tools/list`
   фильтруется `McpSyncListFilter` по правам токена, `tools/call` дополнительно отвечает `TOOL_NOT_ENABLED`.
-  Write-инструменты принимают актуальную `version` занятия; ошибки возвращаются JSON-текстом
-  `{code, message, fieldErrors}` через `ApiErrors`.
+  Инструменты изменения существующего занятия (включая `assign_lesson_topics`) принимают актуальную
+  `version`; ошибки возвращаются JSON-текстом `{code, message, fieldErrors}` через `ApiErrors`.
+  `find_free_slots` поддерживает дополнительную паузу, как REST. Повторы можно создавать по одному
+  или пакетом, продлевать и удалять с явным `cancelFuture`. Создание/редактирование ученика не
+  возвращает секрет ссылки. Новые инструменты не добавляются в уже выданные токены автоматически.
 - UI: страница `/mcp` («MCP») — создание/редактирование/отзыв/удаление токенов, пресеты «Только чтение»
   (по умолчанию) и «Полный доступ», одноразовый показ токена и сниппет конфига клиента.
   `GET /api/v1/mcp/tokens` секреты не отдаёт.

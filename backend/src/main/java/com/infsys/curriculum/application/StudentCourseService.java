@@ -592,8 +592,17 @@ public class StudentCourseService {
     /** Полная замена состава уроков на занятии (допускаются темы разных курсов того же ученика). */
     @Transactional
     public List<LessonTopicSummary> assignClassTopics(long tutorId, long classId, List<Long> orderedLessonIds) {
+        return assignClassTopics(tutorId, classId, orderedLessonIds, null);
+    }
+
+    @Transactional
+    public List<LessonTopicSummary> assignClassTopics(long tutorId, long classId,
+                                                     List<Long> orderedLessonIds, Integer expectedVersion) {
         tutorLock.lock(tutorId);
         var brief = lessonQueryService.requireOwned(tutorId, classId);
+        if (expectedVersion != null && brief.version() != expectedVersion) {
+            throw new ConflictException("VERSION_CONFLICT", "Занятие было изменено. Обновите расписание и повторите попытку.");
+        }
         requireMutableClassStatus(brief);
 
         var requestedIds = orderedLessonIds == null ? List.<Long>of() : orderedLessonIds;

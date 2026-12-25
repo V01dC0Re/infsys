@@ -270,7 +270,7 @@ export default function McpPage() {
 
   return (
     <div className="app">
-      <AppHeader subtitle="Доступ AI-ассистентов по протоколу MCP" />
+      <AppHeader />
 
       <main className="page-container">
         <div className="page-header-row">

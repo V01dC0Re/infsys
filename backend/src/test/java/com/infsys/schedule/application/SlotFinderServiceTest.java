@@ -19,6 +19,7 @@ import java.util.List;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -32,6 +33,34 @@ class SlotFinderServiceTest {
 
     private static Instant at(int hour, int minute) {
         return ZonedDateTime.of(2035, 3, 5, hour, minute, 0, 0, ZONE).toInstant();
+    }
+
+    @Test
+    void customBufferExpandsSearchButCannotReduceRequiredBuffer() {
+        var service = new SlotFinderService(accounts, lessons, "Europe/Moscow", "08:00", "23:00");
+        var tutor = new UserAccount("tutor@example.test", "hash");
+        var busy = new Lesson(1L, 10L, at(8, 0), at(9, 0));
+        when(accounts.findById(1L)).thenReturn(Optional.of(tutor));
+        when(lessons.findCalendarLessons(1L, at(8, 40), at(12, 20))).thenReturn(List.of(busy));
+        when(lessons.findCalendarLessons(1L, at(8, 55), at(12, 5))).thenReturn(List.of(busy));
+
+        var custom = service.search(1L, at(9, 0), at(12, 0), Duration.ofHours(1), null, 20);
+        assertThat(custom.bufferMinutes()).isEqualTo(20);
+        assertThat(custom.slots()).containsExactly(new FreeSlot(at(9, 20), at(12, 0)));
+
+        var zero = service.search(1L, at(9, 0), at(12, 0), Duration.ofHours(1), null, 0);
+        assertThat(zero.bufferMinutes()).isEqualTo(5);
+        assertThat(zero.slots()).containsExactly(new FreeSlot(at(9, 5), at(12, 0)));
+        assertThat(tutor.getBufferMinutes()).isEqualTo(5);
+    }
+
+    @Test
+    void rejectsBufferOutsideSupportedRange() {
+        var service = new SlotFinderService(accounts, lessons, "Europe/Moscow", "08:00", "23:00");
+        for (int invalid : new int[]{-1, 1441}) {
+            assertThatThrownBy(() -> service.search(1L, at(9, 0), at(12, 0), Duration.ofHours(1), null, invalid))
+                    .isInstanceOf(IllegalArgumentException.class);
+        }
     }
 
     @Test

@@ -29,13 +29,14 @@ public class SlotController {
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) OffsetDateTime from,
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) OffsetDateTime to,
             @RequestParam(defaultValue = "60") int durationMinutes,
-            @RequestParam(required = false) Long excludeLessonId) {
+            @RequestParam(required = false) Long excludeLessonId,
+            @RequestParam(required = false) Integer bufferMinutes) {
         if (durationMinutes <= 0) {
             throw new IllegalArgumentException("Длительность занятия должна быть положительной");
         }
         var tutorId = tutorContext.tutorId();
         var result = service.search(tutorId, from.toInstant(), to.toInstant(),
-                Duration.ofMinutes(durationMinutes), excludeLessonId);
+                Duration.ofMinutes(durationMinutes), excludeLessonId, bufferMinutes);
         return new SlotsResponse(
                 tutorId,
                 result.timeZone(),

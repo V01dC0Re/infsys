@@ -11,6 +11,7 @@
 #   ./run.sh frontend   только frontend
 #   ./run.sh reset      очистить данные (схема и миграции остаются)
 #   ./run.sh seed       наполнить демо-данными (нужна пустая база)
+#   ./run.sh seed-files восстановить демо-файлы без сброса базы
 #   ./run.sh demo       reset + seed
 
 set -euo pipefail
@@ -101,9 +102,26 @@ reset_data() {
     echo '  готово: все таблицы пусты, схема и миграции на месте'
 }
 
+# Maven запускает backend из каталога backend; относительный путь читается оттуда.
+seed_files() {
+    local storage="${MATERIALS_STORAGE_DIR:-.data/materials}" file key size
+    [[ "$storage" = /* ]] || storage="$ROOT/backend/$storage"
+    mkdir -p "$storage"
+    for file in "$ROOT"/db/materials/seed-*; do
+        key="${file##*/}"
+        if [[ ! -e "$storage/$key" ]]; then
+            cp -- "$file" "$storage/$key"
+        fi
+        size=$(wc -c < "$storage/$key")
+        docker exec infsys-postgres psql -q -v ON_ERROR_STOP=1 -U infsys -d infsys \
+            -c "UPDATE materials SET size_bytes = $size WHERE storage_key = '$key';"
+    done
+}
+
 seed_data() {
     echo '→ Наполняю демо-данными'
     psql_file "$ROOT/db/seed.sql" >/dev/null
+    seed_files
     docker exec infsys-postgres psql -t -A -U infsys -d infsys -c "
         select '  учеников ' || (select count(*) from student_profiles)
             || ', шаблонов ' || (select count(*) from course_templates)
@@ -222,6 +240,11 @@ case "${1:-start}" in
         ;;
     seed)
         seed_data
+        ;;
+    seed-files)
+        start_db
+        seed_files
+        echo '  демо-файлы восстановлены'
         ;;
     demo)
         reset_data

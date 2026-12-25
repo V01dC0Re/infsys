@@ -61,36 +61,87 @@ button {
   gap: 28px;
 }
 
+.tutor-topbar {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: clamp(10px, 2vw, 28px);
+  padding-block: 0;
+  min-height: 54px;
+}
+
 .main-nav {
   display: flex;
-  align-items: center;
-  gap: 8px;
+  align-items: stretch;
+  gap: 4px;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  scrollbar-color: #4e585d transparent;
 }
 
 .nav-link {
-  padding: 7px 14px;
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+  padding: 0 10px;
+  min-height: 54px;
   font-size: 13px;
   font-weight: 500;
-  color: rgba(255, 255, 255, 0.88);
-  background: rgba(255, 255, 255, 0.07);
-  border: 1px solid rgba(255, 255, 255, 0.16);
+  white-space: nowrap;
+  color: #cfd6db;
   text-decoration: none;
-  border-radius: 8px;
-  transition: background 0.15s, color 0.15s, border-color 0.15s;
+  border-bottom: 2px solid transparent;
 }
 
-.nav-link:hover {
+.nav-link:hover,
+.nav-link-active {
   color: #fff;
-  background: rgba(255, 255, 255, 0.16);
-  border-color: rgba(255, 255, 255, 0.3);
+  background: rgb(255 255 255 / 6%);
 }
 
-.nav-link-active,
-.nav-link-active:hover {
+.nav-link-active {
+  border-bottom-color: #76ccc0;
+}
+
+.nav-link:focus-visible {
+  outline: 2px solid #76ccc0;
+  outline-offset: -4px;
+}
+
+.account-menu {
+  position: relative;
+  justify-self: end;
+}
+
+.account-menu summary {
+  cursor: pointer;
+  padding: 6px 8px;
+  border-radius: 6px;
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.account-menu summary:hover,
+.account-menu[open] summary {
+  background: rgb(255 255 255 / 9%);
+}
+
+.account-menu-panel {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 20;
+  display: grid;
+  gap: 10px;
+  width: max-content;
+  max-width: calc(100vw - 32px);
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
   color: var(--ink);
-  background: #ffffff;
-  border-color: #ffffff;
-  font-weight: 600;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+  box-shadow: 0 8px 24px rgb(0 0 0 / 16%);
 }
 
 .brand {
@@ -160,10 +211,25 @@ button {
     padding: 16px 16px 40px;
   }
 
-  .topbar {
+  .topbar:not(.tutor-topbar) {
     padding: 14px 16px;
     flex-direction: column;
     align-items: flex-start;
+  }
+
+  .tutor-topbar {
+    padding-inline: 16px;
+  }
+}
+
+@media (max-width: 760px) {
+  .tutor-brand strong {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
 }
 
@@ -2162,11 +2228,6 @@ button {
   border-top: 1px dashed var(--line);
 }
 
-.topbar-logout {
-  padding: 5px 10px;
-  font-size: 12px;
-}
-
 /* ---------- Ссылка для ученика и кабинет ученика ---------- */
 
 .share-link-bar {
@@ -2213,9 +2274,24 @@ button {
   font-size: 16px;
 }
 
-.portal-download-link {
-  padding: 4px 10px;
+.portal-file-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
   font-size: 12px;
+}
+
+.portal-download {
+  display: grid;
+  justify-items: start;
+  gap: 4px;
+}
+
+.portal-download-error {
+  color: #a32626;
+  font-size: 12px;
+  overflow-wrap: anywhere;
 }
 
 .stack-xs {
@@ -2228,13 +2304,18 @@ button {
 }
 
 .portal-lesson-clickable {
+  border: 0;
+  background: transparent;
+  padding: 0;
+  color: inherit;
+  text-align: left;
+  width: 100%;
+  flex-wrap: wrap;
   cursor: pointer;
-  transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
 
-.portal-lesson-clickable:hover {
-  border-color: var(--accent);
-  box-shadow: 0 2px 8px rgb(29 78 111 / 10%);
+.portal-lesson-clickable:hover .portal-open-hint {
+  text-decoration: underline;
 }
 
 .portal-open-hint {

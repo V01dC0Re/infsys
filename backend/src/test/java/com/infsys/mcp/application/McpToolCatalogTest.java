@@ -14,7 +14,9 @@ import com.infsys.preparation.application.PreparationService.PreparationLessonVi
 import com.infsys.schedule.application.FreeSlot;
 import com.infsys.schedule.application.LessonApplicationService;
 import com.infsys.schedule.application.LessonView;
+import com.infsys.schedule.application.RecurringRuleService;
 import com.infsys.schedule.application.SlotFinderService;
+import com.infsys.schedule.domain.RecurrenceType;
 import com.infsys.schedule.domain.LessonStatus;
 import com.infsys.students.application.StudentService;
 import com.infsys.students.application.StudentSummary;
@@ -30,6 +32,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalTime;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -51,6 +54,7 @@ class McpToolCatalogTest {
     @Mock private StudentCourseService courseService;
     @Mock private LessonApplicationService lessonService;
     @Mock private SlotFinderService slotFinderService;
+    @Mock private RecurringRuleService recurringRuleService;
     @Mock private PreparationService preparationService;
     @Mock private CourseTemplateService templateService;
     @Mock private MaterialService materialService;
@@ -67,6 +71,7 @@ class McpToolCatalogTest {
                 courseService,
                 lessonService,
                 slotFinderService,
+                recurringRuleService,
                 preparationService,
                 templateService,
                 materialService,
@@ -90,6 +95,7 @@ class McpToolCatalogTest {
                 "get_student_curriculum",
                 "list_lessons",
                 "find_free_slots",
+                "list_recurring_rules",
                 "daily_preparation",
                 "list_templates",
                 "get_template",
@@ -98,13 +104,20 @@ class McpToolCatalogTest {
                 "reschedule_lesson",
                 "cancel_lesson",
                 "complete_lesson",
+                "assign_lesson_topics",
+                "create_recurring_rule",
+                "create_recurring_rules_batch",
+                "extend_recurring_rule",
+                "delete_recurring_rule",
+                "create_student",
+                "update_student",
                 "update_preparation_checklist");
         assertThat(catalog.catalog())
                 .filteredOn(info -> info.group() == McpToolGroup.READ)
-                .hasSize(8);
+                .hasSize(9);
         assertThat(catalog.catalog())
                 .filteredOn(info -> info.group() == McpToolGroup.WRITE)
-                .hasSize(5);
+                .hasSize(12);
         assertThat(catalog.tools()).allSatisfy(tool -> {
             assertThat(tool.inputSchema()).containsEntry("type", "object")
                     .containsEntry("additionalProperties", false);
@@ -177,9 +190,9 @@ class McpToolCatalogTest {
     void findFreeSlotsUsesDurationAndExcludeLessonId() {
         var from = Instant.parse("2026-12-21T07:00:00Z");
         var to = Instant.parse("2026-12-21T15:00:00Z");
-        when(slotFinderService.search(TUTOR_ID, from, to, Duration.ofMinutes(60), 7L))
+        when(slotFinderService.search(TUTOR_ID, from, to, Duration.ofMinutes(60), 7L, 20))
                 .thenReturn(new SlotFinderService.SlotSearchResult(
-                        "Europe/Moscow", 5, java.time.LocalTime.of(8, 0), java.time.LocalTime.of(23, 0),
+                        "Europe/Moscow", 20, java.time.LocalTime.of(8, 0), java.time.LocalTime.of(23, 0),
                         List.of(new FreeSlot(Instant.parse("2026-12-21T09:00:00Z"),
                                 Instant.parse("2026-12-21T10:00:00Z")))));
 
@@ -187,16 +200,67 @@ class McpToolCatalogTest {
                 "from", "2026-12-21T10:00:00+03:00",
                 "to", "2026-12-21T18:00:00+03:00",
                 "durationMinutes", 60,
-                "excludeLessonId", 7));
+                "excludeLessonId", 7, "bufferMinutes", 20));
 
         assertThat(result).isInstanceOf(SlotFinderService.SlotSearchResult.class);
-        verify(slotFinderService).search(TUTOR_ID, from, to, Duration.ofMinutes(60), 7L);
+        verify(slotFinderService).search(TUTOR_ID, from, to, Duration.ofMinutes(60), 7L, 20);
 
         assertThatThrownBy(() -> call("find_free_slots", Map.of(
                 "from", "2026-12-21T10:00:00+03:00",
                 "to", "2026-12-21T18:00:00+03:00",
                 "durationMinutes", -15)))
                 .isInstanceOf(McpArguments.McpArgumentException.class);
+    }
+
+    @Test
+    void recurringToolsUseOwnedServicesAndValidateNestedRules() {
+        var start = LocalDate.of(2026, 12, 21);
+        var time = LocalTime.of(16, 30);
+        var rule = Map.<String, Object>of("studentId", 2, "courseId", 5, "recurrenceType", "WEEKLY",
+                "daysOfWeek", List.of(1, 4), "localTime", "16:30", "timezone", "Europe/Moscow",
+                "startsOn", start.toString(), "durationMinutes", 45);
+        var spec = new RecurringRuleService.RuleSpec(2L, RecurrenceType.WEEKLY, null, List.of((short) 1, (short) 4),
+                time, "Europe/Moscow", 45, start, null, 5L);
+
+        call("list_recurring_rules", Map.of("studentId", 2));
+        call("create_recurring_rule", rule);
+        call("create_recurring_rules_batch", Map.of("rules", List.of(rule)));
+        call("extend_recurring_rule", Map.of("ruleId", 9));
+        call("delete_recurring_rule", Map.of("ruleId", 9, "cancelFuture", false));
+
+        verify(recurringRuleService).listRules(TUTOR_ID, 2L);
+        verify(recurringRuleService).createRule(TUTOR_ID, 2L, RecurrenceType.WEEKLY, null, spec.daysOfWeek(), time,
+                "Europe/Moscow", 45, start, null, 5L);
+        verify(recurringRuleService).createRulesBatch(TUTOR_ID, List.of(spec));
+        verify(recurringRuleService).extendRule(TUTOR_ID, 9L);
+        verify(recurringRuleService).deleteRule(TUTOR_ID, 9L, false);
+        assertThatThrownBy(() -> call("create_recurring_rules_batch", Map.of("rules", List.of(Map.of("studentId", 2)))))
+                .isInstanceOf(McpArguments.McpArgumentException.class);
+        assertThatThrownBy(() -> call("delete_recurring_rule", Map.of("ruleId", 9)))
+                .isInstanceOf(McpArguments.McpArgumentException.class);
+    }
+
+    @Test
+    void topicAssignmentPreservesOrderAndRequiresVersionAndExplicitList() {
+        call("assign_lesson_topics", Map.of("lessonId", 20, "version", 3, "lessonIds", List.of(8, 4)));
+        call("assign_lesson_topics", Map.of("lessonId", 20, "version", 3, "lessonIds", List.of()));
+        verify(courseService).assignClassTopics(TUTOR_ID, 20L, List.of(8L, 4L), 3);
+        verify(courseService).assignClassTopics(TUTOR_ID, 20L, List.of(), 3);
+        assertThatThrownBy(() -> call("assign_lesson_topics", Map.of("lessonId", 20, "lessonIds", List.of())))
+                .isInstanceOf(McpArguments.McpArgumentException.class);
+        assertThatThrownBy(() -> call("assign_lesson_topics", Map.of("lessonId", 20, "version", 3)))
+                .isInstanceOf(McpArguments.McpArgumentException.class);
+    }
+
+    @Test
+    void createsAndUpdatesStudentWithoutReturningShareToken() {
+        var summary = new StudentSummary(2L, "Анна", null, "Заметка", "secret");
+        when(studentService.createStudent(TUTOR_ID, "Анна", null, "Заметка")).thenReturn(summary);
+        when(studentService.updateStudent(TUTOR_ID, 2L, "Анна", null, "Заметка")).thenReturn(summary);
+        var created = call("create_student", Map.of("firstName", "Анна", "notes", "Заметка"));
+        var updated = call("update_student", Map.of("studentId", 2, "firstName", "Анна", "notes", "Заметка"));
+        assertThat(created).isEqualTo(new McpViews.StudentView(2L, "Анна", "Анна", null, "Заметка"));
+        assertThat(updated).isEqualTo(created);
     }
 
     @Test

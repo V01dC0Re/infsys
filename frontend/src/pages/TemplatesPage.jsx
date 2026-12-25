@@ -311,7 +311,7 @@ export default function TemplatesPage() {
 
   return (
     <div className="app">
-      <AppHeader subtitle="Библиотека мастер-шаблонов курсов" />
+      <AppHeader />
 
       <main className="layout layout-wide">
         <aside className="panel">

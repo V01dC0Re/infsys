@@ -77,7 +77,7 @@ export default function PreparationPage() {
 
   return (
     <div className="app">
-      <AppHeader subtitle="Ежедневная подготовка к занятиям" />
+      <AppHeader />
 
       <main className="page-container">
         <div className="page-header-row">

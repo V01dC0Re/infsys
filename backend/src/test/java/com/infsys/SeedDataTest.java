@@ -59,7 +59,7 @@ class SeedDataTest {
     }
 
     @Test
-    void seedFillsSchemaWithConsistentInheritanceData() throws SQLException {
+    void seedFillsSchemaWithConsistentInheritanceData() throws SQLException, IOException {
         try (Connection connection = DriverManager.getConnection(URL, USER, PASSWORD);
              Statement statement = connection.createStatement()) {
             statement.execute("set search_path to " + schema);
@@ -74,6 +74,14 @@ class SeedDataTest {
             assertThat(scalar(statement, "select count(*) from lessons")).isEqualTo(17);
             assertThat(scalar(statement, "select count(*) from recurring_rules")).isEqualTo(1);
             assertThat(scalar(statement, "select count(*) from hidden_template_lessons")).isEqualTo(1);
+            assertThat(scalar(statement, "select count(*) from materials")).isEqualTo(4);
+            try (var rows = statement.executeQuery("select storage_key, size_bytes from materials")) {
+                while (rows.next()) {
+                    var file = repoPath("db/materials/" + rows.getString("storage_key"));
+                    assertThat(file).isRegularFile();
+                    assertThat(Files.size(file)).isEqualTo(rows.getLong("size_bytes"));
+                }
+            }
 
             // Пройденный урок заморожен: снимок заполнен, оверлей пуст (§4.7).
             assertThat(scalar(statement, """
@@ -184,13 +192,14 @@ class SeedDataTest {
         assertThat(failure).hasMessageContaining("В базе уже есть данные");
     }
 
-    private void apply(String resource) throws IOException, SQLException {
+    private static Path repoPath(String resource) {
         var path = Path.of(resource);
-        // Тесты запускаются из backend/, а скрипты лежат в корне репозитория.
-        if (!Files.exists(path)) {
-            path = Path.of("..").resolve(resource);
-        }
-        var sql = Files.readString(path, StandardCharsets.UTF_8);
+        // Maven запускает тесты из backend/.
+        return Files.exists(path) ? path : Path.of("..").resolve(resource);
+    }
+
+    private void apply(String resource) throws IOException, SQLException {
+        var sql = Files.readString(repoPath(resource), StandardCharsets.UTF_8);
         try (Connection connection = DriverManager.getConnection(URL, USER, PASSWORD);
              Statement statement = connection.createStatement()) {
             statement.execute("set search_path to " + schema);

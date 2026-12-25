@@ -582,7 +582,7 @@ export default function StudentsPage() {
 
   return (
     <div className="app">
-      <AppHeader subtitle="Профили учеников и их курсы" />
+      <AppHeader />
 
       <main className="layout layout-wide">
         <aside className="panel">

@@ -1,81 +1,54 @@
 import { NavLink } from 'react-router-dom'
 import { useOptionalAuth } from '../context/AuthContext'
 
-export default function AppHeader({ subtitle, bufferMinutes, workDay }) {
+const sections = [
+  ['/', 'Календарь'],
+  ['/students', 'Ученики'],
+  ['/templates', 'Шаблоны'],
+  ['/preparation', 'Подготовка'],
+  ['/materials', 'Материалы'],
+  ['/mcp', 'MCP'],
+]
+
+export default function AppHeader() {
   const auth = useOptionalAuth()
 
   return (
-    <header className="topbar">
-      <div className="topbar-left">
-        <div className="brand">
-          <span className="brand-mark" aria-hidden="true" />
-          <div>
-            <strong>Органайзер репетитора</strong>
-            <span className="brand-sub">{subtitle}</span>
-          </div>
-        </div>
-
-        <nav className="main-nav" aria-label="Разделы">
-          <NavLink
-            to="/"
-            end
-            className={({ isActive }) => (isActive ? 'nav-link nav-link-active' : 'nav-link')}
-          >
-            Календарь
-          </NavLink>
-          <NavLink
-            to="/students"
-            className={({ isActive }) => (isActive ? 'nav-link nav-link-active' : 'nav-link')}
-          >
-            Ученики и планы
-          </NavLink>
-          <NavLink
-            to="/templates"
-            className={({ isActive }) => (isActive ? 'nav-link nav-link-active' : 'nav-link')}
-          >
-            Шаблоны курсов
-          </NavLink>
-          <NavLink
-            to="/preparation"
-            className={({ isActive }) => (isActive ? 'nav-link nav-link-active' : 'nav-link')}
-          >
-            Подготовка
-          </NavLink>
-          <NavLink
-            to="/materials"
-            className={({ isActive }) => (isActive ? 'nav-link nav-link-active' : 'nav-link')}
-          >
-            Материалы
-          </NavLink>
-          <NavLink
-            to="/mcp"
-            className={({ isActive }) => (isActive ? 'nav-link nav-link-active' : 'nav-link')}
-          >
-            MCP
-          </NavLink>
-        </nav>
+    <header className="topbar tutor-topbar">
+      <div className="brand tutor-brand">
+        <span className="brand-mark" aria-hidden="true" />
+        <strong>Органайзер репетитора</strong>
       </div>
 
-      <div className="topbar-meta">
-        {workDay?.start && workDay?.end && (
-          <span className="pill">Рабочий день {workDay.start}–{workDay.end}</span>
-        )}
-        {typeof bufferMinutes === 'number' && (
-          <span className="pill pill-accent">Буфер {bufferMinutes} мин</span>
-        )}
-        {auth?.user && (
-          <>
-            <span className="pill">{auth.user.email}</span>
-            <button
-              type="button"
-              className="ghost-button topbar-logout"
-              onClick={() => auth.logout()}
-            >
+      <nav className="main-nav" aria-label="Разделы">
+        {sections.map(([path, label]) => (
+          <NavLink key={path} to={path} end={path === '/'}
+            className={({ isActive }) => (isActive ? 'nav-link nav-link-active' : 'nav-link')}>
+            {label}
+          </NavLink>
+        ))}
+      </nav>
+
+      {auth?.user && (
+        <details className="account-menu"
+          onBlur={(event) => {
+            if (!event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false
+          }}
+          onKeyDown={(event) => {
+            if (event.key === 'Escape') {
+              event.currentTarget.open = false
+              event.currentTarget.querySelector('summary').focus()
+            }
+          }}>
+          <summary>{auth.user.email === 'demo@example.test' ? 'Демо' : 'Аккаунт'}</summary>
+          <div className="account-menu-panel">
+            <span>{auth.user.email}</span>
+            <button type="button" className="ghost-button" onClick={() => auth.logout()}>
               Выйти
             </button>
-          </>
-        )}
-      </div>
+          </div>
+        </details>
+      )}
     </header>
   )
 }

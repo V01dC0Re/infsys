@@ -6,6 +6,8 @@
 *.fdb_latexmk
 *.synctex.gz
 *.pdf
+!db/materials/seed-intervals.pdf
+!db/materials/seed-linear-equations.pdf
 
 # Java / Maven
 backend/target/
