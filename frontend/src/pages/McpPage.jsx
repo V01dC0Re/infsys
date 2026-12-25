@@ -107,7 +107,9 @@ function ToolPicker({ tools, selected, onToggle, onPreset, disabled }) {
                       <span className="mcp-tool-body">
                         <span className="mcp-tool-title">
                           <strong>{tool.title}</strong>
-                          <code className="mcp-tool-name">{tool.name}</code>
+                          <code className="mcp-tool-name">
+                            {tool.action ? `${tool.toolName} · ${tool.action}` : tool.name}
+                          </code>
                         </span>
                         <span className="mcp-tool-desc">{tool.description}</span>
                       </span>
@@ -328,8 +330,8 @@ export default function McpPage() {
         <section className="card">
           <h2>Новый токен</h2>
           <p className="card-hint">
-            Укажите понятное имя и отметьте инструменты, которые разрешены этому токену. По умолчанию
-            выбраны только инструменты чтения.
+            Укажите имя и отметьте разрешённые действия. Один инструмент может объединять несколько действий,
+            но каждое разрешается отдельно. По умолчанию выбраны только действия чтения.
           </p>
           <form className="stack-md" onSubmit={handleCreate}>
             <label className="field">

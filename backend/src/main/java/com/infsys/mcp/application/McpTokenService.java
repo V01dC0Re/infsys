@@ -112,7 +112,7 @@ public class McpTokenService {
 
     private List<String> normalizeTools(List<String> requestedTools) {
         var requested = requestedTools == null ? List.<String>of() : requestedTools;
-        var known = catalog.toolNames();
+        var known = catalog.permissionNames();
         var unknown = requested.stream()
                 .filter(name -> !known.contains(name))
                 .distinct()

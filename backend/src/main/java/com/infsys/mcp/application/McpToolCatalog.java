@@ -52,6 +52,7 @@ public class McpToolCatalog {
     private final MaterialService materialService;
     private final McpArguments arguments;
     private final List<McpToolDefinition> tools;
+    private final List<McpToolDefinition.McpToolInfo> permissions;
     private final Map<String, McpToolDefinition> toolsByName;
 
     public McpToolCatalog(StudentService studentService,
@@ -73,7 +74,9 @@ public class McpToolCatalog {
         this.templateService = templateService;
         this.materialService = materialService;
         this.arguments = new McpArguments(objectMapper, validator);
-        this.tools = buildTools();
+        var grouped = McpGroupedTools.build(buildPermissions());
+        this.tools = grouped.tools();
+        this.permissions = grouped.permissions();
         this.toolsByName = tools.stream()
                 .collect(Collectors.toMap(McpToolDefinition::name, Function.identity(),
                         (first, second) -> first, LinkedHashMap::new));
@@ -87,15 +90,15 @@ public class McpToolCatalog {
         return Optional.ofNullable(toolsByName.get(name));
     }
 
-    public List<String> toolNames() {
-        return tools.stream().map(McpToolDefinition::name).toList();
+    public List<String> permissionNames() {
+        return permissions.stream().map(McpToolDefinition.McpToolInfo::name).toList();
     }
 
     public List<McpToolDefinition.McpToolInfo> catalog() {
-        return tools.stream().map(McpToolDefinition::info).toList();
+        return permissions;
     }
 
-    private List<McpToolDefinition> buildTools() {
+    private List<McpToolDefinition> buildPermissions() {
         var tools = new java.util.ArrayList<>(List.of(
                 new McpToolDefinition(
                         "list_students",

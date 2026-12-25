@@ -6,6 +6,7 @@ import com.infsys.curriculum.application.StudentCourseService;
 import com.infsys.identity.application.JwtService;
 import com.infsys.identity.persistence.UserAccount;
 import com.infsys.identity.persistence.UserAccountRepository;
+import com.infsys.mcp.application.McpToolCatalog;
 import com.infsys.students.persistence.StudentProfile;
 import com.infsys.students.persistence.StudentProfileRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -57,6 +58,7 @@ class McpIntegrationTest {
     @Autowired private ObjectMapper objectMapper;
     @Autowired private JwtService jwtService;
     @Autowired private StudentCourseService courseService;
+    @Autowired private McpToolCatalog catalog;
     @LocalServerPort private int port;
 
     private final HttpClient http = HttpClient.newHttpClient();
@@ -131,18 +133,35 @@ class McpIntegrationTest {
         assertThat(lessonId).isPositive();
 
         // Отмена с устаревшей версией даёт доменный код VERSION_CONFLICT.
-        var stale = callTool(token, sessionId, "cancel_lesson", Map.of(
+        var stale = callToolAction(token, sessionId, "change_lesson", "cancel", Map.of(
                 "lessonId", lessonId,
                 "version", version + 5));
         assertThat(stale.path("isError").asBoolean()).isTrue();
         assertThat(stale.path("content").get(0).path("text").asText()).contains("VERSION_CONFLICT");
 
-        var cancelled = callTool(token, sessionId, "cancel_lesson", Map.of(
+        var cancelled = callToolAction(token, sessionId, "change_lesson", "cancel", Map.of(
                 "lessonId", lessonId,
                 "version", version));
         assertThat(cancelled.path("isError").asBoolean()).isFalse();
         var cancelledLesson = objectMapper.readTree(cancelled.path("content").get(0).path("text").asText());
         assertThat(cancelledLesson.path("status").asText()).isEqualTo("CANCELLED");
+    }
+
+    @Test
+    void groupedToolsUseOldGrantsWithoutWideningThem() throws Exception {
+        var fullToken = createToken("Все разрешения", catalog.permissionNames());
+        var fullSession = initialize(fullToken, null).headers().firstValue("Mcp-Session-Id").orElseThrow();
+        assertThat(listTools(fullToken, fullSession)).hasSize(30).doesNotHaveDuplicates()
+                .doesNotContain("attach_course_lesson_material");
+        var token = createToken("Только прикрепление к уроку курса", List.of("attach_course_lesson_material"));
+        var session = initialize(token, null).headers().firstValue("Mcp-Session-Id").orElseThrow();
+        assertThat(listTools(token, session)).containsExactly("attach_material");
+        var denied = callPayloadAction(token, session, "attach_material", "template",
+                Map.of("templateId", 1, "materialId", 1));
+        assertThat(denied.path("code").asText()).isEqualTo("TOOL_NOT_ENABLED");
+        var allowed = callPayloadAction(token, session, "attach_material", "course_lesson",
+                Map.of("courseId", Long.MAX_VALUE, "lessonId", 1, "materialId", 1));
+        assertThat(allowed.path("code").asText()).isEqualTo("NOT_FOUND");
     }
 
     @Test
@@ -156,14 +175,15 @@ class McpIntegrationTest {
         var ruleArgs = Map.<String, Object>of(
                 "studentId", studentId, "recurrenceType", "INTERVAL_DAYS", "localTime", "13:00",
                 "timezone", "UTC", "durationMinutes", 60, "startsOn", day.toString(), "endsOn", day.toString());
-        assertThat(callPayload(readToken, readSession, "create_recurring_rule", ruleArgs).path("code").asText())
+        assertThat(callPayloadAction(readToken, readSession, "create_recurring_rules", "single", ruleArgs).path("code").asText())
                 .isEqualTo("TOOL_NOT_ENABLED");
 
         var token = createToken("Календарь", tools);
         var session = initialize(token, null).headers().firstValue("Mcp-Session-Id").orElseThrow();
-        assertThat(listTools(token, session)).containsExactlyInAnyOrderElementsOf(tools);
+        assertThat(listTools(token, session)).containsExactlyInAnyOrder("list_recurring_rules", "create_recurring_rules",
+                "edit_recurring_rule", "assign_lesson_topics", "list_lessons", "find_free_slots");
 
-        var rule = callPayload(token, session, "create_recurring_rule", ruleArgs);
+        var rule = callPayloadAction(token, session, "create_recurring_rules", "single", ruleArgs);
         assertThat(rule.path("generatedCount").asInt()).isEqualTo(1);
         long ruleId = rule.path("rule").path("id").asLong();
         assertThat(callPayload(readToken, readSession, "list_recurring_rules", Map.of("studentId", studentId))
@@ -194,7 +214,7 @@ class McpIntegrationTest {
         assertThat(callPayload(token, session, "find_free_slots", Map.of(
                 "from", from, "to", to, "durationMinutes", 60, "bufferMinutes", 25))
                 .path("bufferMinutes").asInt()).isEqualTo(25);
-        assertThat(callPayload(token, session, "delete_recurring_rule", Map.of("ruleId", ruleId, "cancelFuture", true))
+        assertThat(callPayloadAction(token, session, "edit_recurring_rule", "delete", Map.of("ruleId", ruleId, "cancelFuture", true))
                 .path("deleted").asBoolean()).isTrue();
         assertThat(callPayload(readToken, readSession, "list_recurring_rules", Map.of("studentId", studentId))
                 .path("rules").size()).isZero();
@@ -213,14 +233,14 @@ class McpIntegrationTest {
                 "attach_course_lesson_material", "delete_material", "get_student_share_link",
                 "generate_student_share_link", "revoke_student_share_link", "delete_student_course", "delete_template"));
         var session = initialize(token, null).headers().firstValue("Mcp-Session-Id").orElseThrow();
-        var template = callPayload(token, session, "create_template", Map.of("title", "Шаблон " + UUID.randomUUID()));
+        var template = callPayloadAction(token, session, "edit_templates", "create", Map.of("title", "Шаблон " + UUID.randomUUID()));
         long templateId = template.path("id").asLong();
         assertThat(templateId).isPositive();
-        callPayload(token, session, "add_template_lesson", Map.of("templateId", templateId, "title", "Тема шаблона"));
-        var course = callPayload(token, session, "create_student_course", Map.of("studentId", studentId, "templateId", templateId));
+        callPayloadAction(token, session, "edit_template_lessons", "add", Map.of("templateId", templateId, "title", "Тема шаблона"));
+        var course = callPayloadAction(token, session, "edit_student_courses", "create", Map.of("studentId", studentId, "templateId", templateId));
         long courseId = course.path("id").asLong();
         long topicId = course.path("lessons").get(0).path("id").asLong();
-        var updated = callPayload(token, session, "update_course_lesson", Map.of(
+        var updated = callPayloadAction(token, session, "edit_course_lessons", "update", Map.of(
                 "courseId", courseId, "lessonId", topicId, "title", "Свой заголовок"));
         assertThat(updated.path("lessons").get(0).path("title").asText()).isEqualTo("Свой заголовок");
 
@@ -231,7 +251,7 @@ class McpIntegrationTest {
         try {
             var downloaded = callPayload(token, session, "download_material", Map.of("materialId", materialId));
             assertThat(downloaded.path("contentBase64").asText()).isEqualTo("SGVsbG8=");
-            callPayload(token, session, "attach_course_lesson_material", Map.of(
+            callPayloadAction(token, session, "attach_material", "course_lesson", Map.of(
                     "courseId", courseId, "lessonId", topicId, "materialId", materialId));
 
             var otherTutor = accounts.save(new UserAccount(UUID.randomUUID() + "@example.test", "hash"));
@@ -240,25 +260,41 @@ class McpIntegrationTest {
                     .path("code").asText()).isEqualTo("NOT_FOUND");
 
             var args = Map.<String, Object>of("studentId", studentId, "confirm", true);
-            var first = callPayload(token, session, "generate_student_share_link", args).path("sharePath").asText();
+            var first = callPayloadAction(token, session, "change_student_share_link", "generate", args).path("sharePath").asText();
             assertThat(first).startsWith("/s/");
-            var next = callPayload(token, session, "generate_student_share_link", args).path("sharePath").asText();
+            var next = callPayloadAction(token, session, "change_student_share_link", "generate", args).path("sharePath").asText();
             assertThat(next).startsWith("/s/").isNotEqualTo(first);
             assertThat(portalGet(first, "").getStatusCode().value()).isEqualTo(404);
             assertThat(portalGet(next, "").getStatusCode().value()).isEqualTo(200);
             var filePath = "/materials/" + materialId + "/file?download=true";
             assertThat(portalGet(next, filePath).getBody()).isEqualTo("Hello");
-            assertThat(callPayload(token, session, "revoke_student_share_link", args).path("active").asBoolean()).isFalse();
+            assertThat(callPayloadAction(token, session, "change_student_share_link", "revoke", args).path("active").asBoolean()).isFalse();
             assertThat(portalGet(next, filePath).getStatusCode().value()).isEqualTo(404);
         } finally {
             callPayload(token, session, "delete_material", Map.of("materialId", materialId, "confirm", true));
-            callPayload(token, session, "delete_student_course", Map.of("courseId", courseId, "confirm", true));
-            callPayload(token, session, "delete_template", Map.of("templateId", templateId, "confirm", true));
+            callPayloadAction(token, session, "edit_student_courses", "delete", Map.of("courseId", courseId, "confirm", true));
+            callPayloadAction(token, session, "edit_templates", "delete", Map.of("templateId", templateId, "confirm", true));
         }
     }
 
     private ResponseEntity<String> portalGet(String sharePath, String suffix) {
         return restTemplate.getForEntity("/api/v1/portal/" + sharePath.substring("/s/".length()) + suffix, String.class);
+    }
+
+    private JsonNode callPayloadAction(String token, String session, String tool, String action,
+                                       Map<String, Object> args) throws Exception {
+        return callPayload(token, session, tool, operation(action, args));
+    }
+
+    private JsonNode callToolAction(String token, String session, String tool, String action,
+                                    Map<String, Object> args) throws Exception {
+        return callTool(token, session, tool, operation(action, args));
+    }
+
+    private static Map<String, Object> operation(String action, Map<String, Object> args) {
+        var operation = new java.util.LinkedHashMap<>(args);
+        operation.put("action", action);
+        return Map.of("operation", operation);
     }
 
     private JsonNode callPayload(String token, String session, String tool, Map<String, Object> args) throws Exception {

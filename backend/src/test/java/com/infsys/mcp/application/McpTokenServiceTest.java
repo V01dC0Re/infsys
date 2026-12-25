@@ -34,7 +34,7 @@ class McpTokenServiceTest {
     @BeforeEach
     void setUp() {
         service = new McpTokenService(tokens, catalog);
-        org.mockito.Mockito.lenient().when(catalog.toolNames())
+        org.mockito.Mockito.lenient().when(catalog.permissionNames())
                 .thenReturn(List.of("list_students", "list_lessons", "create_lesson"));
     }
 

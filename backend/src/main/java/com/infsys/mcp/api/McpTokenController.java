@@ -124,9 +124,10 @@ public class McpTokenController {
     public record ToolsResponse(List<McpToolDto> tools) {
     }
 
-    public record McpToolDto(String name, String title, String description, McpToolGroup group) {
+    public record McpToolDto(String name, String title, String description, McpToolGroup group,
+                             String toolName, String action) {
         static McpToolDto from(McpToolInfo info) {
-            return new McpToolDto(info.name(), info.title(), info.description(), info.group());
+            return new McpToolDto(info.name(), info.title(), info.description(), info.group(), info.toolName(), info.action());
         }
     }
 }

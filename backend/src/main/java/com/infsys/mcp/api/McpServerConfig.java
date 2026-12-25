@@ -79,7 +79,10 @@ public class McpServerConfig {
                 .serverInfo("infsys-tutor", "1.0.0")
                 .instructions(instructions(timeZone))
                 .tools(toolSpecifications)
-                .addToolFilter((transportContext, tool) -> isToolAllowed(transportContext, tool))
+                .addToolFilter((transportContext, tool) -> {
+                    var context = contextOf(transportContext);
+                    return context != null && catalog.find(tool.name()).filter(item -> item.isAllowed(context)).isPresent();
+                })
                 .build();
     }
 
@@ -102,11 +105,6 @@ public class McpServerConfig {
                 .build();
     }
 
-    private static boolean isToolAllowed(McpTransportContext transportContext, McpSchema.Tool tool) {
-        var context = contextOf(transportContext);
-        return context != null && context.allowedTools().contains(tool.name());
-    }
-
     private static McpSchema.CallToolResult callTool(McpToolDefinition definition,
                                                      McpSyncServerExchange exchange,
                                                      McpSchema.CallToolRequest request,
@@ -117,7 +115,7 @@ public class McpServerConfig {
                 return errorResult(objectMapper, ApiError.of(
                         "UNAUTHORIZED", "Требуется действующий токен MCP"));
             }
-            if (!context.allowedTools().contains(definition.name())) {
+            if (!definition.isAllowed(context)) {
                 return errorResult(objectMapper, ApiError.of(
                         "TOOL_NOT_ENABLED", "Инструмент отключён для этого токена: " + definition.name()));
             }
@@ -164,6 +162,7 @@ public class McpServerConfig {
         return "Органайзер репетитора. Часовой пояс преподавателя: " + timeZone + ". "
                 + "Даты и время передавай в ISO-8601 со смещением, например 2026-12-21T10:00:00+03:00; "
                 + "для daily_preparation дату — как YYYY-MM-DD. "
+                + "У сгруппированных инструментов указывай operation.action; токен может разрешать лишь часть действий. "
                 + "Перед изменением занятия получи его актуальную version через list_lessons "
                 + "или daily_preparation: при устаревшей версии вернётся VERSION_CONFLICT.";
     }

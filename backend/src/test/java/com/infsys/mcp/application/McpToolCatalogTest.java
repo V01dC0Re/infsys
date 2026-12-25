@@ -85,12 +85,19 @@ class McpToolCatalogTest {
     }
 
     private Object call(String name, Map<String, Object> arguments) {
+        var permission = catalog.catalog().stream().filter(item -> item.name().equals(name)).findFirst().orElseThrow();
+        if (permission.action() != null) {
+            var operation = new java.util.LinkedHashMap<>(arguments);
+            operation.put("action", permission.action());
+            var context = new McpToolContext(TUTOR_ID, 1L, Set.of(name));
+            return catalog.find(permission.toolName()).orElseThrow().handler().handle(context, Map.of("operation", operation));
+        }
         return catalog.find(name).orElseThrow().handler().handle(CONTEXT, arguments);
     }
 
     @Test
     void exposesOnlyConfigurableReadAndWriteTools() {
-        assertThat(catalog.toolNames()).containsExactly(
+        assertThat(catalog.permissionNames()).containsExactly(
                 "list_students",
                 "get_student_curriculum",
                 "list_lessons",
@@ -154,7 +161,7 @@ class McpToolCatalogTest {
         assertThat(catalog.catalog())
                 .filteredOn(info -> info.group() == McpToolGroup.WRITE)
                 .hasSize(46);
-        assertThat(catalog.tools()).allSatisfy(tool -> {
+        assertThat(catalog.tools()).hasSize(30).allSatisfy(tool -> {
             assertThat(tool.inputSchema()).containsEntry("type", "object")
                     .containsEntry("additionalProperties", false);
             assertThat(tool.description()).isNotBlank();
