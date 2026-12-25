@@ -144,18 +144,39 @@ class McpToolCatalogTest {
                 "attach_course_material",
                 "detach_course_material",
                 "attach_course_lesson_material",
-                "detach_course_lesson_material");
+                "detach_course_lesson_material",
+                "get_student_share_link",
+                "generate_student_share_link",
+                "revoke_student_share_link");
         assertThat(catalog.catalog())
                 .filteredOn(info -> info.group() == McpToolGroup.READ)
-                .hasSize(10);
+                .hasSize(11);
         assertThat(catalog.catalog())
                 .filteredOn(info -> info.group() == McpToolGroup.WRITE)
-                .hasSize(44);
+                .hasSize(46);
         assertThat(catalog.tools()).allSatisfy(tool -> {
             assertThat(tool.inputSchema()).containsEntry("type", "object")
                     .containsEntry("additionalProperties", false);
             assertThat(tool.description()).isNotBlank();
         });
+    }
+
+    @Test
+    void shareLinkToolsSeparateReadingFromConfirmedMutations() {
+        var active = new StudentSummary(2L, "Анна", null, null, "active-token");
+        var inactive = new StudentSummary(2L, "Анна", null, null);
+        when(studentService.requireOwned(TUTOR_ID, 2L)).thenReturn(active);
+        when(studentService.generateShareToken(TUTOR_ID, 2L)).thenReturn(active);
+        when(studentService.revokeShareToken(TUTOR_ID, 2L)).thenReturn(inactive);
+        var args = Map.<String, Object>of("studentId", 2, "confirm", true);
+        assertThat(call("get_student_share_link", Map.of("studentId", 2)))
+                .isEqualTo(new McpStudentLinkTools.ShareLink(2, true, "/s/active-token"));
+        assertThat(call("generate_student_share_link", args))
+                .isEqualTo(new McpStudentLinkTools.ShareLink(2, true, "/s/active-token"));
+        assertThat(call("revoke_student_share_link", args))
+                .isEqualTo(new McpStudentLinkTools.ShareLink(2, false, null));
+        assertThatThrownBy(() -> call("revoke_student_share_link", Map.of("studentId", 2, "confirm", false)))
+                .isInstanceOf(McpArguments.McpArgumentException.class);
     }
 
     @Test

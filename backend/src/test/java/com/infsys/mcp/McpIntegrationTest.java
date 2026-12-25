@@ -206,6 +206,61 @@ class McpIntegrationTest {
         });
     }
 
+    @Test
+    void editsCourseAndTemplateTransfersFileAndRotatesStudentLink() throws Exception {
+        var token = createToken("Курсы и материалы", List.of("create_template", "add_template_lesson",
+                "create_student_course", "update_course_lesson", "upload_material", "download_material",
+                "attach_course_lesson_material", "delete_material", "get_student_share_link",
+                "generate_student_share_link", "revoke_student_share_link", "delete_student_course", "delete_template"));
+        var session = initialize(token, null).headers().firstValue("Mcp-Session-Id").orElseThrow();
+        var template = callPayload(token, session, "create_template", Map.of("title", "Шаблон " + UUID.randomUUID()));
+        long templateId = template.path("id").asLong();
+        assertThat(templateId).isPositive();
+        callPayload(token, session, "add_template_lesson", Map.of("templateId", templateId, "title", "Тема шаблона"));
+        var course = callPayload(token, session, "create_student_course", Map.of("studentId", studentId, "templateId", templateId));
+        long courseId = course.path("id").asLong();
+        long topicId = course.path("lessons").get(0).path("id").asLong();
+        var updated = callPayload(token, session, "update_course_lesson", Map.of(
+                "courseId", courseId, "lessonId", topicId, "title", "Свой заголовок"));
+        assertThat(updated.path("lessons").get(0).path("title").asText()).isEqualTo("Свой заголовок");
+
+        var upload = callPayload(token, session, "upload_material", Map.of(
+                "filename", "test.txt", "mimeType", "text/plain", "contentBase64", "SGVsbG8="));
+        long materialId = upload.path("id").asLong();
+        assertThat(materialId).isPositive();
+        try {
+            var downloaded = callPayload(token, session, "download_material", Map.of("materialId", materialId));
+            assertThat(downloaded.path("contentBase64").asText()).isEqualTo("SGVsbG8=");
+            callPayload(token, session, "attach_course_lesson_material", Map.of(
+                    "courseId", courseId, "lessonId", topicId, "materialId", materialId));
+
+            var otherTutor = accounts.save(new UserAccount(UUID.randomUUID() + "@example.test", "hash"));
+            var otherStudent = students.save(new StudentProfile(otherTutor.getId(), "Другой ученик"));
+            assertThat(callPayload(token, session, "get_student_share_link", Map.of("studentId", otherStudent.getId()))
+                    .path("code").asText()).isEqualTo("NOT_FOUND");
+
+            var args = Map.<String, Object>of("studentId", studentId, "confirm", true);
+            var first = callPayload(token, session, "generate_student_share_link", args).path("sharePath").asText();
+            assertThat(first).startsWith("/s/");
+            var next = callPayload(token, session, "generate_student_share_link", args).path("sharePath").asText();
+            assertThat(next).startsWith("/s/").isNotEqualTo(first);
+            assertThat(portalGet(first, "").getStatusCode().value()).isEqualTo(404);
+            assertThat(portalGet(next, "").getStatusCode().value()).isEqualTo(200);
+            var filePath = "/materials/" + materialId + "/file?download=true";
+            assertThat(portalGet(next, filePath).getBody()).isEqualTo("Hello");
+            assertThat(callPayload(token, session, "revoke_student_share_link", args).path("active").asBoolean()).isFalse();
+            assertThat(portalGet(next, filePath).getStatusCode().value()).isEqualTo(404);
+        } finally {
+            callPayload(token, session, "delete_material", Map.of("materialId", materialId, "confirm", true));
+            callPayload(token, session, "delete_student_course", Map.of("courseId", courseId, "confirm", true));
+            callPayload(token, session, "delete_template", Map.of("templateId", templateId, "confirm", true));
+        }
+    }
+
+    private ResponseEntity<String> portalGet(String sharePath, String suffix) {
+        return restTemplate.getForEntity("/api/v1/portal/" + sharePath.substring("/s/".length()) + suffix, String.class);
+    }
+
     private JsonNode callPayload(String token, String session, String tool, Map<String, Object> args) throws Exception {
         var result = callTool(token, session, tool, args);
         return objectMapper.readTree(result.path("content").get(0).path("text").asText());
