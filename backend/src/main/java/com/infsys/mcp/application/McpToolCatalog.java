@@ -391,6 +391,7 @@ public class McpToolCatalog {
                         })
         ));
         tools.addAll(McpCurriculumTools.build(arguments, templateService, courseService));
+        tools.addAll(McpMaterialTools.build(arguments, materialService, templateService, courseService));
         return List.copyOf(tools);
     }
 

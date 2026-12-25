@@ -133,18 +133,48 @@ class McpToolCatalogTest {
                 "detach_course_lesson",
                 "add_template_lessons_to_course",
                 "sync_course_order",
-                "distribute_course");
+                "distribute_course",
+                "upload_material",
+                "download_material",
+                "delete_material",
+                "attach_template_material",
+                "detach_template_material",
+                "attach_template_lesson_material",
+                "detach_template_lesson_material",
+                "attach_course_material",
+                "detach_course_material",
+                "attach_course_lesson_material",
+                "detach_course_lesson_material");
         assertThat(catalog.catalog())
                 .filteredOn(info -> info.group() == McpToolGroup.READ)
-                .hasSize(9);
+                .hasSize(10);
         assertThat(catalog.catalog())
                 .filteredOn(info -> info.group() == McpToolGroup.WRITE)
-                .hasSize(34);
+                .hasSize(44);
         assertThat(catalog.tools()).allSatisfy(tool -> {
             assertThat(tool.inputSchema()).containsEntry("type", "object")
                     .containsEntry("additionalProperties", false);
             assertThat(tool.description()).isNotBlank();
         });
+    }
+
+    @Test
+    void materialToolsRejectInvalidDataAndDelegateWithTutorContext() {
+        when(materialService.loadForDownload(TUTOR_ID, 7L, true)).thenReturn(new MaterialService.DownloadPayload(
+                "test.txt", "application/octet-stream", false, 3,
+                new org.springframework.core.io.ByteArrayResource(new byte[]{1, 2, 3})));
+        assertThat(call("download_material", Map.of("materialId", 7)))
+                .isEqualTo(new McpMaterialTools.Download("test.txt", 3, "AQID"));
+        call("upload_material", Map.of("filename", "test.txt", "contentBase64", "AQID"));
+        verify(materialService).upload(eq(TUTOR_ID), eq("test.txt"), eq(null), eq(3L), any());
+        call("attach_course_lesson_material", Map.of("courseId", 5, "lessonId", 6, "materialId", 7));
+        verify(courseService).attachLessonMaterial(TUTOR_ID, 5L, 6L, 7L);
+        assertThatThrownBy(() -> call("upload_material", Map.of("filename", "test.txt", "contentBase64", "???")))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("Base64");
+        assertThatThrownBy(() -> call("delete_material", Map.of("materialId", 7)))
+                .isInstanceOf(McpArguments.McpArgumentException.class);
+        call("delete_material", Map.of("materialId", 7, "confirm", true));
+        verify(materialService).deleteMaterial(TUTOR_ID, 7L);
     }
 
     @Test
