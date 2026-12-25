@@ -96,7 +96,7 @@ public class McpToolCatalog {
     }
 
     private List<McpToolDefinition> buildTools() {
-        return List.of(
+        var tools = new java.util.ArrayList<>(List.of(
                 new McpToolDefinition(
                         "list_students",
                         "Список учеников",
@@ -389,12 +389,14 @@ public class McpToolCatalog {
                                     args.linksAttached(),
                                     args.homeworkFormulated());
                         })
-        );
+        ));
+        tools.addAll(McpCurriculumTools.build(arguments, templateService, courseService));
+        return List.copyOf(tools);
     }
 
     // ---------- JSON Schema ----------
 
-    private static Map<String, Object> schema(Map<String, Object> properties, List<String> required) {
+    static Map<String, Object> schema(Map<String, Object> properties, List<String> required) {
         var result = new LinkedHashMap<String, Object>();
         result.put("type", "object");
         result.put("properties", properties);
@@ -405,7 +407,7 @@ public class McpToolCatalog {
         return result;
     }
 
-    private static Map<String, Object> props(Object... pairs) {
+    static Map<String, Object> props(Object... pairs) {
         var result = new LinkedHashMap<String, Object>();
         for (int i = 0; i < pairs.length; i += 2) {
             result.put((String) pairs[i], pairs[i + 1]);
@@ -413,7 +415,7 @@ public class McpToolCatalog {
         return result;
     }
 
-    private static Map<String, Object> string(String description) {
+    static Map<String, Object> string(String description) {
         return props("type", "string", "description", description);
     }
 
@@ -421,15 +423,15 @@ public class McpToolCatalog {
         return props("type", "string", "format", "date-time", "description", description);
     }
 
-    private static Map<String, Object> bool(String description) {
+    static Map<String, Object> bool(String description) {
         return props("type", "boolean", "description", description);
     }
 
-    private static Map<String, Object> integer(String description) {
+    static Map<String, Object> integer(String description) {
         return props("type", "integer", "description", description);
     }
 
-    private static Map<String, Object> boundedInteger(String description, int minimum, Integer maximum) {
+    static Map<String, Object> boundedInteger(String description, int minimum, Integer maximum) {
         var result = integer(description);
         result.put("minimum", minimum);
         if (maximum != null) result.put("maximum", maximum);

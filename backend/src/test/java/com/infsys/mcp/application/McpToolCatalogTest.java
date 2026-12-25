@@ -111,18 +111,56 @@ class McpToolCatalogTest {
                 "delete_recurring_rule",
                 "create_student",
                 "update_student",
-                "update_preparation_checklist");
+                "update_preparation_checklist",
+                "create_template",
+                "update_template",
+                "delete_template",
+                "add_template_lesson",
+                "update_template_lesson",
+                "archive_template_lesson",
+                "restore_template_lesson",
+                "reorder_template_lessons",
+                "create_student_course",
+                "update_student_course",
+                "reset_student_course",
+                "delete_student_course",
+                "add_course_lesson",
+                "update_course_lesson",
+                "reset_course_lesson",
+                "delete_course_lesson",
+                "reorder_course_lessons",
+                "complete_course_lesson",
+                "detach_course_lesson",
+                "add_template_lessons_to_course",
+                "sync_course_order",
+                "distribute_course");
         assertThat(catalog.catalog())
                 .filteredOn(info -> info.group() == McpToolGroup.READ)
                 .hasSize(9);
         assertThat(catalog.catalog())
                 .filteredOn(info -> info.group() == McpToolGroup.WRITE)
-                .hasSize(12);
+                .hasSize(34);
         assertThat(catalog.tools()).allSatisfy(tool -> {
             assertThat(tool.inputSchema()).containsEntry("type", "object")
                     .containsEntry("additionalProperties", false);
             assertThat(tool.description()).isNotBlank();
         });
+    }
+
+    @Test
+    void curriculumWritesKeepExactOrderAndRequireDeletionConfirmation() {
+        call("update_course_lesson", Map.of("courseId", 2, "lessonId", 3, "description", ""));
+        call("reorder_template_lessons", Map.of("templateId", 7, "lessonIds", List.of(9, 8, 10)));
+        call("create_student_course", Map.of("studentId", 2, "templateId", 7));
+        call("delete_course_lesson", Map.of("courseId", 2, "lessonId", 3, "confirm", true));
+        verify(courseService).updateLessonContent(TUTOR_ID, 2L, 3L, null, "");
+        verify(templateService).reorderLessons(TUTOR_ID, 7L, List.of(9L, 8L, 10L));
+        verify(courseService).createCourse(TUTOR_ID, 2L, 7L, null);
+        verify(courseService).deleteLesson(TUTOR_ID, 2L, 3L, false);
+        assertThatThrownBy(() -> call("delete_template", Map.of("templateId", 7, "confirm", false)))
+                .isInstanceOf(McpArguments.McpArgumentException.class);
+        assertThatThrownBy(() -> call("add_course_lesson", Map.of("courseId", 7, "title", " ")))
+                .isInstanceOf(McpArguments.McpArgumentException.class);
     }
 
     @Test
