@@ -157,10 +157,17 @@ class McpToolCatalogTest {
                 "revoke_student_share_link");
         assertThat(catalog.catalog())
                 .filteredOn(info -> info.group() == McpToolGroup.READ)
-                .hasSize(11);
+                .hasSize(10);
         assertThat(catalog.catalog())
                 .filteredOn(info -> info.group() == McpToolGroup.WRITE)
-                .hasSize(46);
+                .hasSize(32);
+        assertThat(catalog.catalog())
+                .filteredOn(info -> info.group() == McpToolGroup.DANGEROUS)
+                .extracting(McpToolDefinition.McpToolInfo::name)
+                .containsExactlyInAnyOrder("cancel_lesson", "complete_lesson", "delete_recurring_rule",
+                        "delete_template", "archive_template_lesson", "reset_student_course", "delete_student_course",
+                        "reset_course_lesson", "delete_course_lesson", "complete_course_lesson", "detach_course_lesson",
+                        "delete_material", "get_student_share_link", "generate_student_share_link", "revoke_student_share_link");
         assertThat(catalog.tools()).hasSize(30).allSatisfy(tool -> {
             assertThat(tool.inputSchema()).containsEntry("type", "object")
                     .containsEntry("additionalProperties", false);

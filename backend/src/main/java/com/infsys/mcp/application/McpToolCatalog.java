@@ -274,7 +274,7 @@ public class McpToolCatalog {
                         "Отменить занятие",
                         "Отменяет запланированное занятие и возвращает темы курса в очередь. "
                                 + "Нужна актуальная версия занятия. Пройденное занятие отменить нельзя.",
-                        McpToolGroup.WRITE,
+                        McpToolGroup.DANGEROUS,
                         schema(props(
                                 "lessonId", integer("ID занятия"),
                                 "version", integer("Текущая версия занятия")),
@@ -288,7 +288,7 @@ public class McpToolCatalog {
                         "Завершить занятие",
                         "Отмечает занятие проведённым. Нужна актуальная версия занятия. "
                                 + "Пройденное занятие становится неизменяемым.",
-                        McpToolGroup.WRITE,
+                        McpToolGroup.DANGEROUS,
                         schema(props(
                                 "lessonId", integer("ID занятия"),
                                 "version", integer("Текущая версия занятия")),
@@ -342,7 +342,7 @@ public class McpToolCatalog {
                 new McpToolDefinition(
                         "delete_recurring_rule", "Удалить регулярное правило",
                         "Удаляет правило. Передай cancelFuture явно: true отменяет будущие занятия, false сохраняет их.",
-                        McpToolGroup.WRITE, schema(props("ruleId", integer("ID правила"),
+                        McpToolGroup.DANGEROUS, schema(props("ruleId", integer("ID правила"),
                                 "cancelFuture", bool("Отменить будущие занятия")), List.of("ruleId", "cancelFuture")),
                         (context, raw) -> {
                             var args = arguments.parse(raw, DeleteRecurringRuleArgs.class);

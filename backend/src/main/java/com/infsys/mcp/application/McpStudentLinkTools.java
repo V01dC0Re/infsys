@@ -20,20 +20,20 @@ final class McpStudentLinkTools {
                 new McpToolDefinition("get_student_share_link", "Посмотреть ссылку ученика",
                         "Возвращает путь к кабинету без выпуска новой ссылки. Ссылка даёт доступ без входа; "
                                 + "передавай её только ученику. Для полного адреса добавь адрес веб-приложения.",
-                        McpToolGroup.READ, schema(props("studentId", boundedInteger("ID ученика", 1, null)), List.of("studentId")),
+                        McpToolGroup.DANGEROUS, schema(props("studentId", boundedInteger("ID ученика", 1, null)), List.of("studentId")),
                         (context, raw) -> {
                             var a = arguments.parse(raw, StudentId.class);
                             return link(students.requireOwned(context.tutorId(), a.studentId()));
                         }),
                 new McpToolDefinition("generate_student_share_link", "Выдать новую ссылку ученика",
                         "Выдаёт ссылку на кабинет одного ученика; предыдущая ссылка сразу перестаёт работать.",
-                        McpToolGroup.WRITE, confirmingSchema(), (context, raw) -> {
+                        McpToolGroup.DANGEROUS, confirmingSchema(), (context, raw) -> {
                             var a = arguments.parse(raw, ConfirmedStudentId.class);
                             return link(students.generateShareToken(context.tutorId(), a.studentId()));
                         }),
                 new McpToolDefinition("revoke_student_share_link", "Отозвать ссылку ученика",
                         "Закрывает доступ по действующей ссылке, включая скачивание файлов. Карточка ученика сохраняется.",
-                        McpToolGroup.WRITE, confirmingSchema(), (context, raw) -> {
+                        McpToolGroup.DANGEROUS, confirmingSchema(), (context, raw) -> {
                             var a = arguments.parse(raw, ConfirmedStudentId.class);
                             return link(students.revokeShareToken(context.tutorId(), a.studentId()));
                         })

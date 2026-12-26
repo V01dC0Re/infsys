@@ -105,10 +105,8 @@ final class McpGroupedTools {
         McpToolDefinition definition(Map<String, McpToolDefinition> actions) {
             var branches = actions.entrySet().stream().map(e -> actionSchema(e.getKey(), e.getValue())).toList();
             var scope = actions.values().stream().map(McpToolDefinition::name).collect(Collectors.toUnmodifiableSet());
-            var access = actions.values().iterator().next().group();
-            if (actions.values().stream().anyMatch(action -> action.group() != access)) {
-                throw new IllegalStateException("Нельзя смешивать чтение и запись: " + name);
-            }
+            // Для аннотаций группы берём самый строгий класс. Доступ проверяется отдельно для каждого действия.
+            var access = actions.values().stream().map(McpToolDefinition::group).max(McpToolGroup::compareTo).orElseThrow();
             return new McpToolDefinition(name, title,
                     title + ". Действия в operation.action: " + String.join(", ", actions.keySet()) + ".",
                     access, schema(props("operation", props("type", "object", "oneOf", branches)), List.of("operation")),

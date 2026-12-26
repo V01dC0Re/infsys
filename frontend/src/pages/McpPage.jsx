@@ -9,27 +9,25 @@ import {
   updateMcpToken,
 } from '../api/client'
 
-const MCP_URL = 'http://localhost:8080/mcp'
-
-const TOOL_GROUPS = [
-  {
-    key: 'READ',
-    title: 'Чтение',
-    hint: 'Просмотр данных, скачивание файлов и получение действующих ссылок учеников. Выдавайте доступ только доверенным клиентам.',
-  },
-  {
-    key: 'WRITE',
-    title: 'Запись',
-    hint: 'Изменение расписания, учебных планов, материалов и доступа учеников.',
-  },
+const PERMISSION_GROUPS = [
+  { key: 'READ', title: 'Чтение', hint: 'Просмотр расписания, учеников, курсов и материалов. Без доступа к ссылкам на кабинеты.' },
+  { key: 'WRITE', title: 'Запись', hint: 'Создание и обычное редактирование занятий, учеников, курсов и материалов.' },
+  { key: 'DANGEROUS', title: 'Опасные действия', hint: 'Удаление, отмена и завершение занятий, сброс правок и доступ к ссылкам на кабинеты учеников.' },
 ]
 
-function readToolNames(tools) {
-  return tools.filter((tool) => tool.group === 'READ').map((tool) => tool.name)
+function groupTools(tools, group) {
+  return tools.filter((tool) => tool.group === group).map((tool) => tool.name)
 }
 
-function toggleName(list, name) {
-  return list.includes(name) ? list.filter((item) => item !== name) : [...list, name]
+function groupState(names, allowed) {
+  const count = names.filter((name) => allowed.includes(name)).length
+  if (count === 0) return 'none'
+  return count === names.length ? 'all' : 'partial'
+}
+
+function toggleGroup(names, allowed) {
+  if (groupState(names, allowed) === 'all') return allowed.filter((name) => !names.includes(name))
+  return [...new Set([...allowed, ...names])]
 }
 
 function formatMoment(value) {
@@ -50,7 +48,7 @@ function configSnippet(token) {
     {
       mcpServers: {
         'infsys-tutor': {
-          url: MCP_URL,
+          url: new URL('/mcp', window.location.origin).href,
           headers: { Authorization: `Bearer ${token}` },
         },
       },
@@ -60,73 +58,50 @@ function configSnippet(token) {
   )
 }
 
-function ToolPicker({ tools, selected, onToggle, onPreset, disabled }) {
+function PermissionPicker({ tools, selected, onChange, disabled }) {
   return (
-    <div className="stack-sm">
-      <div className="mcp-presets">
-        <span className="card-hint">Пресеты:</span>
-        <button
-          type="button"
-          className="ghost-button"
-          onClick={() => onPreset('READ')}
-          disabled={disabled}
-        >
-          Только чтение
-        </button>
-        <button
-          type="button"
-          className="ghost-button"
-          onClick={() => onPreset('ALL')}
-          disabled={disabled}
-        >
-          Полный доступ
-        </button>
-        <span className="mcp-selected-count">
-          Выбрано: {selected.length} из {tools.length}
-        </span>
-      </div>
-
-      <div className="mcp-tool-groups">
-        {TOOL_GROUPS.map((group) => {
-          const items = tools.filter((tool) => tool.group === group.key)
-          if (items.length === 0) return null
-          return (
-            <div key={group.key} className="mcp-tool-group">
-              <h3>{group.title}</h3>
-              <p className="card-hint">{group.hint}</p>
-              <ul className="mcp-tool-list">
-                {items.map((tool) => (
-                  <li key={tool.name}>
-                    <label className="mcp-tool-item">
-                      <input
-                        type="checkbox"
-                        checked={selected.includes(tool.name)}
-                        onChange={() => onToggle(tool.name)}
-                        disabled={disabled}
-                      />
-                      <span className="mcp-tool-body">
-                        <span className="mcp-tool-title">
-                          <strong>{tool.title}</strong>
-                          <code className="mcp-tool-name">
-                            {tool.action ? `${tool.toolName} · ${tool.action}` : tool.name}
-                          </code>
-                        </span>
-                        <span className="mcp-tool-desc">{tool.description}</span>
-                      </span>
-                    </label>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )
-        })}
-      </div>
-    </div>
+    <ul className="mcp-tool-list" aria-label="Права доступа">
+      {PERMISSION_GROUPS.map((group) => {
+        const names = groupTools(tools, group.key)
+        const state = groupState(names, selected)
+        return (
+          <li key={group.key}>
+            <label className="mcp-tool-item">
+              <input
+                type="checkbox"
+                ref={(input) => { if (input) input.indeterminate = state === 'partial' }}
+                checked={state === 'all'}
+                onChange={() => onChange(toggleGroup(names, selected))}
+                disabled={disabled || names.length === 0}
+                aria-label={group.title}
+              />
+              <span className="mcp-tool-body">
+                <strong>{group.title}</strong>
+                <span className="mcp-tool-desc">{group.hint}</span>
+                {state === 'partial' && (
+                  <span className="mcp-tool-desc">Разрешена часть действий. Включите группу, чтобы разрешить все.</span>
+                )}
+              </span>
+            </label>
+          </li>
+        )
+      })}
+    </ul>
   )
+}
+
+function PermissionBadges({ tools, allowed }) {
+  if (allowed.length === 0) return <span className="empty-note">Нет разрешений</span>
+  return PERMISSION_GROUPS.map((group) => {
+    const state = groupState(groupTools(tools, group.key), allowed)
+    if (state === 'none') return null
+    return <span key={group.key} className="meta-chip">{group.title}{state === 'partial' ? ' (частично)' : ''}</span>
+  })
 }
 
 export default function McpPage() {
   const [tools, setTools] = useState([])
+  const [catalogReady, setCatalogReady] = useState(false)
   const [tokens, setTokens] = useState([])
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
@@ -140,11 +115,6 @@ export default function McpPage() {
   const [editTools, setEditTools] = useState([])
   const [confirm, setConfirm] = useState(null)
 
-  const toolTitles = tools.reduce((map, tool) => {
-    map[tool.name] = tool.title
-    return map
-  }, {})
-
   const load = useCallback(async () => {
     setLoading(true)
     setError('')
@@ -153,7 +123,8 @@ export default function McpPage() {
       const loadedTools = toolsResponse.tools || []
       setTools(loadedTools)
       setTokens(tokensResponse.tokens || [])
-      setSelectedTools((current) => (current.length > 0 ? current : readToolNames(loadedTools)))
+      setSelectedTools(groupTools(loadedTools, 'READ'))
+      setCatalogReady(true)
     } catch (requestError) {
       setError(requestError.message)
     } finally {
@@ -164,10 +135,6 @@ export default function McpPage() {
   useEffect(() => {
     load()
   }, [load])
-
-  const applyPreset = (kind, setList) => {
-    setList(kind === 'READ' ? readToolNames(tools) : tools.map((tool) => tool.name))
-  }
 
   const copyValue = async (value, message) => {
     try {
@@ -195,7 +162,7 @@ export default function McpPage() {
       const created = await createMcpToken({ name: name.trim(), allowedTools: selectedTools })
       setCreatedToken(created)
       setName('')
-      setSelectedTools(readToolNames(tools))
+      setSelectedTools(groupTools(tools, 'READ'))
       const refreshed = await fetchMcpTokens()
       setTokens(refreshed.tokens || [])
     } catch (requestError) {
@@ -330,8 +297,7 @@ export default function McpPage() {
         <section className="card">
           <h2>Новый токен</h2>
           <p className="card-hint">
-            Укажите имя и отметьте разрешённые действия. Один инструмент может объединять несколько действий,
-            но каждое разрешается отдельно. По умолчанию выбраны только действия чтения.
+            Выберите группы прав для токена. По умолчанию включено только чтение.
           </p>
           <form className="stack-md" onSubmit={handleCreate}>
             <label className="field">
@@ -344,15 +310,14 @@ export default function McpPage() {
                 disabled={saving || loading}
               />
             </label>
-            <ToolPicker
+            <PermissionPicker
               tools={tools}
               selected={selectedTools}
-              onToggle={(toolName) => setSelectedTools((current) => toggleName(current, toolName))}
-              onPreset={(kind) => applyPreset(kind, setSelectedTools)}
+              onChange={setSelectedTools}
               disabled={saving || loading}
             />
             <div className="modal-actions">
-              <button type="submit" className="primary-button" disabled={saving || loading}>
+              <button type="submit" className="primary-button" disabled={saving || loading || !catalogReady}>
                 {saving ? 'Сохраняю…' : 'Создать токен'}
               </button>
             </div>
@@ -390,13 +355,10 @@ export default function McpPage() {
                             disabled={saving}
                           />
                         </label>
-                        <ToolPicker
+                        <PermissionPicker
                           tools={tools}
                           selected={editTools}
-                          onToggle={(toolName) =>
-                            setEditTools((current) => toggleName(current, toolName))
-                          }
-                          onPreset={(kind) => applyPreset(kind, setEditTools)}
+                          onChange={setEditTools}
                           disabled={saving}
                         />
                         <div className="modal-actions">
@@ -518,17 +480,7 @@ export default function McpPage() {
                         </div>
 
                         <div className="mcp-token-tools">
-                          {token.allowedTools.length === 0 ? (
-                            <span className="empty-note">
-                              Инструменты не выбраны — токен ничего не может.
-                            </span>
-                          ) : (
-                            token.allowedTools.map((toolName) => (
-                              <span key={toolName} className="meta-chip" title={toolName}>
-                                {toolTitles[toolName] || toolName}
-                              </span>
-                            ))
-                          )}
+                          <PermissionBadges tools={tools} allowed={token.allowedTools} />
                         </div>
                       </>
                     )}

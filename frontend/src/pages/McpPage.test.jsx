@@ -1,3 +1,5 @@
+// @vitest-environment-options {"url":"https://tutor.example.test:8443/settings/mcp"}
+
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
@@ -33,6 +35,8 @@ const TOOLS = [
     description: 'Создаёт занятие ученику.',
     group: 'WRITE',
   },
+  { name: 'cancel_lesson', group: 'DANGEROUS' },
+  { name: 'get_student_share_link', group: 'DANGEROUS' },
 ]
 
 const TOKENS = [
@@ -79,11 +83,11 @@ describe('McpPage: загрузка и список токенов', () => {
     expect(screen.getByText('Отозван')).toBeInTheDocument()
     expect(screen.getByText('Ещё не использовался')).toBeInTheDocument()
     expect(screen.getByText(/mcp_abcdefgh/)).toBeInTheDocument()
-    expect(screen.getByText('Выбрано: 2 из 3')).toBeInTheDocument()
-
-    expect(screen.getByRole('checkbox', { name: /Список учеников/ })).toBeChecked()
-    expect(screen.getByRole('checkbox', { name: /Расписание за период/ })).toBeChecked()
-    expect(screen.getByRole('checkbox', { name: /Создать занятие/ })).not.toBeChecked()
+    expect(screen.getAllByRole('checkbox')).toHaveLength(3)
+    expect(screen.getByRole('checkbox', { name: 'Чтение' })).toBeChecked()
+    expect(screen.getByRole('checkbox', { name: 'Запись' })).not.toBeChecked()
+    expect(screen.getByRole('checkbox', { name: 'Опасные действия' })).not.toBeChecked()
+    expect(screen.getAllByText('Чтение (частично)')).toHaveLength(2)
   })
 
   it('показывает ошибку загрузки', async () => {
@@ -92,6 +96,7 @@ describe('McpPage: загрузка и список токенов', () => {
     renderPage()
 
     expect(await screen.findByText('Сеть недоступна')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Создать токен' })).toBeDisabled()
   })
 })
 
@@ -118,7 +123,7 @@ describe('McpPage: создание токена', () => {
     await screen.findByText('Ноутбук')
 
     await userEvent.type(screen.getByLabelText('Название токена'), '  Мой токен  ')
-    await userEvent.click(screen.getByRole('checkbox', { name: /Создать занятие/ }))
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Запись' }))
     await userEvent.click(screen.getByRole('button', { name: 'Создать токен' }))
 
     await waitFor(() => {
@@ -130,12 +135,14 @@ describe('McpPage: создание токена', () => {
 
     expect(await screen.findByText('Токен создан')).toBeInTheDocument()
     expect(screen.getByText('mcp_secret-value')).toBeInTheDocument()
-    expect(document.querySelector('.mcp-config-snippet').textContent).toContain(
-      'Bearer mcp_secret-value',
-    )
-    expect(document.querySelector('.mcp-config-snippet').textContent).toContain(
-      'http://localhost:8080/mcp',
-    )
+    expect(JSON.parse(document.querySelector('.mcp-config-snippet').textContent)).toEqual({
+      mcpServers: {
+        'infsys-tutor': {
+          url: 'https://tutor.example.test:8443/mcp',
+          headers: { Authorization: 'Bearer mcp_secret-value' },
+        },
+      },
+    })
 
     await userEvent.click(screen.getByRole('button', { name: 'Скопировать' }))
     expect(writeText).toHaveBeenCalledWith('mcp_secret-value')
@@ -155,17 +162,22 @@ describe('McpPage: создание токена', () => {
     expect(api.createMcpToken).not.toHaveBeenCalled()
   })
 
-  it('пресет «Полный доступ» выбирает все инструменты', async () => {
+  it('позволяет включить опасные действия отдельно от чтения и записи', async () => {
+    api.createMcpToken.mockResolvedValue({ token: 'mcp_danger' })
     renderPage()
     await screen.findByText('Ноутбук')
 
-    await userEvent.click(screen.getByRole('button', { name: 'Полный доступ' }))
-    expect(screen.getByText('Выбрано: 3 из 3')).toBeInTheDocument()
-    expect(screen.getByRole('checkbox', { name: /Создать занятие/ })).toBeChecked()
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Чтение' }))
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Опасные действия' }))
+    await userEvent.type(screen.getByLabelText('Название токена'), 'Опасный')
+    await userEvent.click(screen.getByRole('button', { name: 'Создать токен' }))
 
-    await userEvent.click(screen.getByRole('button', { name: 'Только чтение' }))
-    expect(screen.getByText('Выбрано: 2 из 3')).toBeInTheDocument()
-    expect(screen.getByRole('checkbox', { name: /Создать занятие/ })).not.toBeChecked()
+    expect(api.createMcpToken).toHaveBeenCalledWith({
+      name: 'Опасный', allowedTools: ['cancel_lesson', 'get_student_share_link'],
+    })
+    expect(await screen.findByText('Токен создан')).toBeInTheDocument()
+    expect(screen.getByRole('checkbox', { name: 'Чтение' })).toBeChecked()
+    expect(screen.getByRole('checkbox', { name: 'Опасные действия' })).not.toBeChecked()
   })
 })
 
@@ -182,10 +194,11 @@ describe('McpPage: управление токенами', () => {
     const card = (await screen.findByText('Ноутбук')).closest('li')
 
     await userEvent.click(within(card).getByRole('button', { name: 'Изменить токен' }))
+    expect(within(card).getByRole('checkbox', { name: 'Чтение' })).toBePartiallyChecked()
     const nameInput = within(card).getByLabelText('Название токена')
     await userEvent.clear(nameInput)
     await userEvent.type(nameInput, 'Рабочий ноутбук')
-    await userEvent.click(within(card).getByRole('checkbox', { name: /Создать занятие/ }))
+    await userEvent.click(within(card).getByRole('checkbox', { name: 'Запись' }))
     await userEvent.click(within(card).getByRole('button', { name: 'Сохранить' }))
 
     await waitFor(() => {

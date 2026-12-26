@@ -7,7 +7,7 @@ const sections = [
   ['/templates', 'Шаблоны'],
   ['/preparation', 'Подготовка'],
   ['/materials', 'Материалы'],
-  ['/mcp', 'MCP'],
+  ['/settings/mcp', 'MCP'],
 ]
 
 export default function AppHeader() {

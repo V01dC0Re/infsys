@@ -35,7 +35,7 @@ final class McpCurriculumTools {
                                 "description", sizedString("Описание", 2000)),
                                 List.of("templateId", "title")), TemplateContent.class,
                         (tutor, a) -> templates.updateTemplate(tutor, a.templateId(), a.title(), a.description())),
-                write(arguments, "delete_template", "Удалить шаблон курса",
+                dangerous(arguments, "delete_template", "Удалить шаблон курса",
                         "Удаляет шаблон. Сервис сохраняет содержимое связанных курсов учеников.",
                         schema(props("templateId", boundedInteger("ID шаблона", 1, null),
                                 "confirm", confirmation()),
@@ -56,7 +56,7 @@ final class McpCurriculumTools {
                                 "description", sizedString("Описание", 2000)),
                                 List.of("templateId", "lessonId", "title")), TemplateLessonContent.class,
                         (tutor, a) -> templates.updateLesson(tutor, a.templateId(), a.lessonId(), a.title(), a.description())),
-                write(arguments, "archive_template_lesson", "Архивировать урок шаблона",
+                dangerous(arguments, "archive_template_lesson", "Архивировать урок шаблона",
                         "Архивирует урок, не удаляя его у учеников.",
                         schema(props("templateId", boundedInteger("ID шаблона", 1, null),
                                 "lessonId", boundedInteger("ID урока внутри шаблона или курса", 1, null)),
@@ -88,12 +88,12 @@ final class McpCurriculumTools {
                                 "description", sizedString("Описание", 2000)),
                                 List.of("courseId")), CourseContent.class,
                         (tutor, a) -> courses.updateCourseContent(tutor, a.courseId(), a.title(), a.description())),
-                write(arguments, "reset_student_course", "Сбросить правки курса ученика",
+                dangerous(arguments, "reset_student_course", "Сбросить правки курса ученика",
                         "Сбрасывает переопределения названия, описания и набора материалов курса к шаблону.",
                         schema(props("courseId", boundedInteger("ID курса ученика", 1, null)),
                                 List.of("courseId")), Course.class,
                         (tutor, a) -> courses.resetCourseContent(tutor, a.courseId())),
-                write(arguments, "delete_student_course", "Удалить курс ученика",
+                dangerous(arguments, "delete_student_course", "Удалить курс ученика",
                         "Удаляет курс ученика; шаблон не меняется.",
                         schema(props("courseId", boundedInteger("ID курса ученика", 1, null),
                                 "confirm", confirmation()),
@@ -114,13 +114,13 @@ final class McpCurriculumTools {
                                 "description", sizedString("Описание", 2000)),
                                 List.of("courseId", "lessonId")), CourseLessonContent.class,
                         (tutor, a) -> courses.updateLessonContent(tutor, a.courseId(), a.lessonId(), a.title(), a.description())),
-                write(arguments, "reset_course_lesson", "Сбросить правки урока курса",
+                dangerous(arguments, "reset_course_lesson", "Сбросить правки урока курса",
                         "Возвращает наследуемый контент связанного с шаблоном урока.",
                         schema(props("courseId", boundedInteger("ID курса ученика", 1, null),
                                 "lessonId", boundedInteger("ID урока внутри шаблона или курса", 1, null)),
                                 List.of("courseId", "lessonId")), CourseLesson.class,
                         (tutor, a) -> courses.resetLessonContent(tutor, a.courseId(), a.lessonId())),
-                write(arguments, "delete_course_lesson", "Удалить урок курса",
+                dangerous(arguments, "delete_course_lesson", "Удалить урок курса",
                         "Удаляет свой урок или скрывает связанный. Пройденный удаляется только при отдельном confirmCompleted=true.",
                         schema(props("courseId", boundedInteger("ID курса ученика", 1, null),
                                 "lessonId", boundedInteger("ID урока внутри шаблона или курса", 1, null),
@@ -134,13 +134,13 @@ final class McpCurriculumTools {
                                 "lessonIds", idArray("Полный список ID уроков в новом порядке")),
                                 List.of("courseId", "lessonIds")), CourseOrder.class,
                         (tutor, a) -> courses.reorderLessons(tutor, a.courseId(), a.lessonIds())),
-                write(arguments, "complete_course_lesson", "Отметить урок курса пройденным",
+                dangerous(arguments, "complete_course_lesson", "Отметить урок курса пройденным",
                         "Фиксирует снимок контента урока курса. Не то же самое, что завершение занятия в календаре.",
                         schema(props("courseId", boundedInteger("ID курса ученика", 1, null),
                                 "lessonId", boundedInteger("ID урока внутри шаблона или курса", 1, null)),
                                 List.of("courseId", "lessonId")), CourseLesson.class,
                         (tutor, a) -> courses.completeLesson(tutor, a.courseId(), a.lessonId())),
-                write(arguments, "detach_course_lesson", "Отвязать урок от шаблона",
+                dangerous(arguments, "detach_course_lesson", "Отвязать урок от шаблона",
                         "Сохраняет текущий контент как собственный, шаблон больше не влияет на этот урок.",
                         schema(props("courseId", boundedInteger("ID курса ученика", 1, null),
                                 "lessonId", boundedInteger("ID урока внутри шаблона или курса", 1, null)),
@@ -169,7 +169,18 @@ final class McpCurriculumTools {
 
     private static <T> McpToolDefinition write(McpArguments arguments, String name, String title, String description,
                                                Map<String, Object> schema, Class<T> type, BiFunction<Long, T, Object> call) {
-        return new McpToolDefinition(name, title, description, McpToolGroup.WRITE, schema,
+        return tool(arguments, name, title, description, McpToolGroup.WRITE, schema, type, call);
+    }
+
+    private static <T> McpToolDefinition dangerous(McpArguments arguments, String name, String title, String description,
+                                                   Map<String, Object> schema, Class<T> type, BiFunction<Long, T, Object> call) {
+        return tool(arguments, name, title, description, McpToolGroup.DANGEROUS, schema, type, call);
+    }
+
+    private static <T> McpToolDefinition tool(McpArguments arguments, String name, String title, String description,
+                                              McpToolGroup group, Map<String, Object> schema, Class<T> type,
+                                              BiFunction<Long, T, Object> call) {
+        return new McpToolDefinition(name, title, description, group, schema,
                 (context, raw) -> call.apply(context.tutorId(), arguments.parse(raw, type)));
     }
 

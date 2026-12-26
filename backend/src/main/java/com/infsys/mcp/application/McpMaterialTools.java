@@ -56,7 +56,7 @@ final class McpMaterialTools {
                             }
                         }),
                 tool(arguments, "delete_material", "Удалить материал",
-                        "Удаляет файл из библиотеки преподавателя, а не отдельное прикрепление.", McpToolGroup.WRITE,
+                        "Удаляет файл из библиотеки преподавателя, а не отдельное прикрепление.", McpToolGroup.DANGEROUS,
                         schema(props("materialId", boundedInteger("ID файла из list_materials", 1, null),
                                 "confirm", props("type", "boolean", "const", true)), List.of("materialId", "confirm")),
                         Delete.class, (tutor, a) -> {

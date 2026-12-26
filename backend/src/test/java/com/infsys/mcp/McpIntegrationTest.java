@@ -7,6 +7,8 @@ import com.infsys.identity.application.JwtService;
 import com.infsys.identity.persistence.UserAccount;
 import com.infsys.identity.persistence.UserAccountRepository;
 import com.infsys.mcp.application.McpToolCatalog;
+import com.infsys.mcp.application.McpToolDefinition.McpToolInfo;
+import com.infsys.mcp.application.McpToolGroup;
 import com.infsys.students.persistence.StudentProfile;
 import com.infsys.students.persistence.StudentProfileRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -162,6 +164,22 @@ class McpIntegrationTest {
         var allowed = callPayloadAction(token, session, "attach_material", "course_lesson",
                 Map.of("courseId", Long.MAX_VALUE, "lessonId", 1, "materialId", 1));
         assertThat(allowed.path("code").asText()).isEqualTo("NOT_FOUND");
+    }
+
+    @Test
+    void readAndWriteGroupsDoNotGrantSensitiveOrDestructiveActions() throws Exception {
+        var safeGrants = catalog.catalog().stream()
+                .filter(info -> info.group() != McpToolGroup.DANGEROUS)
+                .map(McpToolInfo::name)
+                .toList();
+        var token = createToken("Чтение и запись", safeGrants);
+        var session = initialize(token, null).headers().firstValue("Mcp-Session-Id").orElseThrow();
+
+        assertThat(listTools(token, session)).contains("edit_templates", "create_lesson")
+                .doesNotContain("delete_material", "get_student_share_link", "change_student_share_link");
+        var denied = callPayloadAction(token, session, "edit_templates", "delete",
+                Map.of("templateId", 1, "confirm", true));
+        assertThat(denied.path("code").asText()).isEqualTo("TOOL_NOT_ENABLED");
     }
 
     @Test

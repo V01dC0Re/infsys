@@ -43,7 +43,7 @@ function App() {
           <Route path="/students" element={<RequireTutor><StudentsPage /></RequireTutor>} />
           <Route path="/students/:studentId" element={<RequireTutor><StudentsPage /></RequireTutor>} />
           <Route path="/templates" element={<RequireTutor><TemplatesPage /></RequireTutor>} />
-          <Route path="/mcp" element={<RequireTutor><McpPage /></RequireTutor>} />
+          <Route path="/settings/mcp" element={<RequireTutor><McpPage /></RequireTutor>} />
         </Routes>
       </AuthProvider>
     </BrowserRouter>
