@@ -18,13 +18,31 @@ export default function LoginPage() {
 
   const handleSubmit = async (event) => {
     event.preventDefault()
+    const trimmedEmail = email.trim()
+    if (!trimmedEmail) {
+      setError('Укажите email')
+      return
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
+      setError('Введите корректный email (например, name@example.com)')
+      return
+    }
+    if (!password) {
+      setError('Укажите пароль')
+      return
+    }
+    if (mode === 'register' && password.length < 6) {
+      setError('Пароль должен содержать минимум 6 символов')
+      return
+    }
+
     setSubmitting(true)
     setError('')
     try {
       if (mode === 'register') {
-        await register({ email, password })
+        await register({ email: trimmedEmail, password })
       } else {
-        await login({ email, password })
+        await login({ email: trimmedEmail, password })
       }
     } catch (requestError) {
       setError(requestError.message || 'Не удалось выполнить вход')
@@ -85,9 +103,9 @@ export default function LoginPage() {
           </button>
         </div>
 
-        {error && <p className="alert">{error}</p>}
+        {error && <p className="alert" role="alert">{error}</p>}
 
-        <form className="stack-sm" onSubmit={handleSubmit}>
+        <form className="stack-sm" onSubmit={handleSubmit} noValidate>
           <label className="field">
             <span>Email</span>
             <input

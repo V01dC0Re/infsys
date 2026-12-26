@@ -84,4 +84,30 @@ describe('LoginPage', () => {
     )
     expect(await screen.findByText('Календарь репетитора')).toBeInTheDocument()
   })
+
+  it('показывает понятные ошибки при некорректном email и коротком пароле', async () => {
+    const user = userEvent.setup()
+
+    renderLogin()
+    await screen.findByRole('button', { name: 'Войти в демо-аккаунт (demo@example.test)' })
+
+    await user.click(screen.getByRole('tab', { name: 'Регистрация' }))
+    await user.type(screen.getByLabelText('Email'), 'vanya')
+    await user.type(screen.getByLabelText('Пароль'), '123456')
+    await user.click(screen.getByRole('button', { name: 'Создать аккаунт' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Введите корректный email')
+    expect(api.registerTutor).not.toHaveBeenCalled()
+
+    const emailInput = screen.getByLabelText('Email')
+    const passwordInput = screen.getByLabelText('Пароль')
+    await user.clear(emailInput)
+    await user.type(emailInput, 'vanya@example.com')
+    await user.clear(passwordInput)
+    await user.type(passwordInput, '123')
+    await user.click(screen.getByRole('button', { name: 'Создать аккаунт' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('минимум 6 символов')
+    expect(api.registerTutor).not.toHaveBeenCalled()
+  })
 })
