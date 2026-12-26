@@ -44,6 +44,12 @@ export default function PreparationPage() {
     loadPreparation(date)
   }, [date, loadPreparation])
 
+  useEffect(() => {
+    const onDataChanged = () => loadPreparation(date)
+    window.addEventListener('infsys:data-changed', onDataChanged)
+    return () => window.removeEventListener('infsys:data-changed', onDataChanged)
+  }, [date, loadPreparation])
+
   const handleToggle = async (lesson, fieldKey) => {
     const nextFlags = {
       homeworkChecked: lesson.homeworkChecked,

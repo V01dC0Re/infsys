@@ -629,3 +629,31 @@ export function deleteMcpToken(id) {
     method: 'DELETE',
   })
 }
+
+// ---------- Встроенный чат-помощник ----------
+
+export function fetchAssistantTools() {
+  return request('/assistant/tools')
+}
+
+export function sendAssistantMessage({ messages, timezone, pendingDecision, llmConfig }) {
+  const headers = {}
+  if (llmConfig?.baseUrl) {
+    headers['X-LLM-Base-Url'] = llmConfig.baseUrl
+  }
+  if (llmConfig?.apiKey) {
+    headers['X-LLM-Api-Key'] = llmConfig.apiKey
+  }
+  if (llmConfig?.model) {
+    headers['X-LLM-Model'] = llmConfig.model
+  }
+  return request('/assistant/chat', {
+    method: 'POST',
+    headers,
+    body: JSON.stringify({
+      messages: messages || [],
+      timezone,
+      pendingDecision: pendingDecision || null,
+    }),
+  })
+}

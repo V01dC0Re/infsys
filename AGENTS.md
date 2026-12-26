@@ -38,7 +38,7 @@ docker exec -i infsys-postgres psql -U infsys -d infsys < db/seed.sql
 
 ## Структура и конвенции
 
-Backend: модули `common, identity, students, schedule, curriculum, preparation, materials, mcp`,
+Backend: модули `common, identity, students, schedule, curriculum, preparation, materials, mcp, assistant`,
 в каждом `api / application / domain / persistence`. Контроллер тонкий, `@Transactional` и правила —
 в `application`, чистая логика без Spring — в `domain`, сущности и репозитории — в `persistence`.
 Внешние ключи хранятся как `long/Long` без `@ManyToOne`; связи через репозитории.
@@ -125,6 +125,22 @@ Frontend: HTTP только через `api/client.js`; иконки из `Icon.
   `GET /api/v1/mcp/tokens` секреты не отдаёт. Сниппет использует origin открытой страницы.
   При развёртывании на одном публичном адресе направляйте `/api/**` и `/mcp` на backend,
   а `/settings/mcp` и другие маршруты React — на frontend с fallback на `index.html`.
+
+## Встроенный чат-помощник
+
+- Эндпоинты `GET /api/v1/assistant/tools` и `POST /api/v1/assistant/chat` работают под обычной
+  JWT-сессией репетитора поверх плоских инструментов `McpToolCatalog.rawTools()` (без `oneOf`).
+- Миграций БД и хранения ключей на сервере нет: `baseUrl`, `apiKey` (необязателен для Ollama) и
+  `model` хранятся только в `localStorage` (`infsys_assistant_config`) и передаются заголовками
+  `X-LLM-Base-Url` / `X-LLM-Api-Key` / `X-LLM-Model`. История чата хранится в `localStorage`
+  по `user.id` (`infsys_assistant_history_<id>`).
+- Ошибки внешнего LLM-провайдера (включая upstream `401`/`403`) возвращаются как `502`
+  (`LLM_AUTH_ERROR` / `LLM_ERROR`), чтобы `api/client.js` не завершал сессию репетитора.
+- Опасные/необратимые действия (`cancel_lesson`, `complete_lesson`, `delete_*`,
+  `archive_template_lesson`, `generate_student_share_link`, `revoke_student_share_link`) не
+  выполняются автоматически: backend возвращает `pendingAction`, а `AssistantWidget` показывает
+  карточку «Подтвердить / Отмена». После успешной записи отправляется событие `infsys:data-changed`,
+  по которому страницы обновляют данные.
 
 ## Доменные инварианты
 

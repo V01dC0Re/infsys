@@ -54,6 +54,12 @@ export default function MaterialsPage() {
     loadLibrary()
   }, [loadLibrary])
 
+  useEffect(() => {
+    const onDataChanged = () => loadLibrary()
+    window.addEventListener('infsys:data-changed', onDataChanged)
+    return () => window.removeEventListener('infsys:data-changed', onDataChanged)
+  }, [loadLibrary])
+
   const handleFileSelected = async (event) => {
     const file = event.target.files?.[0]
     if (!file) return

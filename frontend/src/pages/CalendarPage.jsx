@@ -62,10 +62,16 @@ export default function CalendarPage() {
   }, [])
 
   useEffect(() => {
+    const onDataChanged = () => refreshCalendar()
+    window.addEventListener('infsys:data-changed', onDataChanged)
+    return () => window.removeEventListener('infsys:data-changed', onDataChanged)
+  }, [refreshCalendar])
+
+  useEffect(() => {
     fetchStudents()
       .then((res) => setStudents(res.students || []))
       .catch(() => setStudents([]))
-  }, [])
+  }, [reloadNonce])
 
   useEffect(() => {
     let active = true

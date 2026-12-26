@@ -1,4 +1,5 @@
-import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom'
+import { BrowserRouter, Navigate, Outlet, Route, Routes, useLocation } from 'react-router-dom'
+import AssistantWidget from './components/AssistantWidget'
 import { AuthProvider, useAuth } from './context/AuthContext'
 import CalendarPage from './pages/CalendarPage'
 import LoginPage from './pages/LoginPage'
@@ -30,6 +31,15 @@ function RequireTutor({ children }) {
   return children
 }
 
+function TutorLayout() {
+  return (
+    <RequireTutor>
+      <Outlet />
+      <AssistantWidget />
+    </RequireTutor>
+  )
+}
+
 function App() {
   return (
     <BrowserRouter>
@@ -37,13 +47,15 @@ function App() {
         <Routes>
           <Route path="/login" element={<LoginPage />} />
           <Route path="/s/:token" element={<StudentPortalPage />} />
-          <Route path="/" element={<RequireTutor><CalendarPage /></RequireTutor>} />
-          <Route path="/preparation" element={<RequireTutor><PreparationPage /></RequireTutor>} />
-          <Route path="/materials" element={<RequireTutor><MaterialsPage /></RequireTutor>} />
-          <Route path="/students" element={<RequireTutor><StudentsPage /></RequireTutor>} />
-          <Route path="/students/:studentId" element={<RequireTutor><StudentsPage /></RequireTutor>} />
-          <Route path="/templates" element={<RequireTutor><TemplatesPage /></RequireTutor>} />
-          <Route path="/settings/mcp" element={<RequireTutor><McpPage /></RequireTutor>} />
+          <Route element={<TutorLayout />}>
+            <Route path="/" element={<CalendarPage />} />
+            <Route path="/preparation" element={<PreparationPage />} />
+            <Route path="/materials" element={<MaterialsPage />} />
+            <Route path="/students" element={<StudentsPage />} />
+            <Route path="/students/:studentId" element={<StudentsPage />} />
+            <Route path="/templates" element={<TemplatesPage />} />
+            <Route path="/settings/mcp" element={<McpPage />} />
+          </Route>
         </Routes>
       </AuthProvider>
     </BrowserRouter>

@@ -112,23 +112,29 @@ export default function StudentsPage() {
     }
   }, [routeStudentId])
 
-  useEffect(() => {
+  const loadStudentsAndTemplates = useCallback(async () => {
     setLoadingList(true)
-    Promise.all([fetchStudents(), fetchTemplates()])
-      .then(([studentsRes, templatesRes]) => {
-        const list = studentsRes.students || []
-        setStudents(list)
-        setTemplates(templatesRes.templates || [])
-        const current = selectedStudentIdRef.current
-        const next = current && list.some((s) => s.id === current) ? current : list[0]?.id ?? null
-        if (next !== current) {
-          setSelectedStudentId(next)
-          navigate(next ? `/students/${next}` : '/students', { replace: true })
-        }
-      })
-      .catch((err) => setError(err.message))
-      .finally(() => setLoadingList(false))
+    try {
+      const [studentsRes, templatesRes] = await Promise.all([fetchStudents(), fetchTemplates()])
+      const list = studentsRes.students || []
+      setStudents(list)
+      setTemplates(templatesRes.templates || [])
+      const current = selectedStudentIdRef.current
+      const next = current && list.some((s) => s.id === current) ? current : list[0]?.id ?? null
+      if (next !== current) {
+        setSelectedStudentId(next)
+        navigate(next ? `/students/${next}` : '/students', { replace: true })
+      }
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      setLoadingList(false)
+    }
   }, [navigate])
+
+  useEffect(() => {
+    loadStudentsAndTemplates()
+  }, [loadStudentsAndTemplates])
 
   const loadCurriculum = useCallback(async (studentId, preferCourseId = null) => {
     const requestId = ++curriculumRequestId.current
@@ -195,6 +201,17 @@ export default function StudentsPage() {
     setShowRemoved(false)
     loadCurriculum(selectedStudentId)
   }, [selectedStudentId, loadCurriculum])
+
+  useEffect(() => {
+    const onDataChanged = () => {
+      loadStudentsAndTemplates()
+      if (selectedStudentIdRef.current) {
+        loadCurriculum(selectedStudentIdRef.current)
+      }
+    }
+    window.addEventListener('infsys:data-changed', onDataChanged)
+    return () => window.removeEventListener('infsys:data-changed', onDataChanged)
+  }, [loadStudentsAndTemplates, loadCurriculum])
 
   const selectedStudent = students.find((s) => s.id === selectedStudentId) || null
   const currentCurriculum = curriculumStudentId === selectedStudentId ? curriculum : null

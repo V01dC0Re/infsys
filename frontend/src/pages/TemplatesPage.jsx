@@ -81,6 +81,12 @@ export default function TemplatesPage() {
     loadTemplates()
   }, [loadTemplates])
 
+  useEffect(() => {
+    const onDataChanged = () => loadTemplates()
+    window.addEventListener('infsys:data-changed', onDataChanged)
+    return () => window.removeEventListener('infsys:data-changed', onDataChanged)
+  }, [loadTemplates])
+
   const selected = templates.find((t) => t.id === selectedId) || null
   const archivedCount = selected ? selected.lessons.filter((lesson) => lesson.archived).length : 0
   // Скрытые уроки остаются на своих позициях: в reorder уходит полный список.
