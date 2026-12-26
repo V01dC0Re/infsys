@@ -223,10 +223,6 @@ export default function LessonDetailsModal({
           <div>
             <div className="badge-row">
               <span className={`status-badge ${meta.badgeClass}`}>{meta.label}</span>
-              <span className="version-tag">v{lesson.version}</span>
-              {lesson.recurringRuleId != null && (
-                <span className="version-tag">Повтор</span>
-              )}
             </div>
             <h2 id="lesson-details-title">{lesson.studentName}</h2>
             <p className="modal-sub">
@@ -260,9 +256,6 @@ export default function LessonDetailsModal({
           <div className="lesson-links-row">
             <Link to={`/students/${lesson.studentId}`} className="inline-link" onClick={onClose}>
               Профиль и курс ученика →
-            </Link>
-            <Link to={`/lessons/${lesson.id}`} className="inline-link" onClick={onClose}>
-              Рабочее место и доска →
             </Link>
           </div>
 
@@ -336,7 +329,7 @@ export default function LessonDetailsModal({
                                 {info?.courseTitle && (
                                   <span className="meta-chip">{info.courseTitle}</span>
                                 )}
-                                <span className="topic-title">{info?.title || `Урок #${itemId}`}</span>
+                                <span className="topic-title">{info?.title || 'Выбранный урок'}</span>
                                 <div className="action-group">
                                   <button
                                     type="button"

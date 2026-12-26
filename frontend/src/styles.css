@@ -954,12 +954,6 @@ button {
   background: #eff1f3;
 }
 
-.version-tag {
-  font-size: 11px;
-  color: var(--muted);
-  font-variant-numeric: tabular-nums;
-}
-
 .topics-section h3,
 .reschedule-panel h3 {
   margin: 0 0 8px;

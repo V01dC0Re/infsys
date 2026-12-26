@@ -896,7 +896,7 @@ export default function LessonCreateModal({
                       <p className="interval-preview">
                         График{showBlockHeader ? ` #${blockIndex + 1}` : ''}: <strong>{blockSummary}</strong>,
                         с {formatShortDate(block.date)}
-                        {block.endsOn ? ` по ${formatShortDate(block.endsOn)}` : ' · горизонт 90 дней'}
+                        {block.endsOn ? ` по ${formatShortDate(block.endsOn)}` : ' · на 90 дней вперёд'}
                       </p>
                     )}
                   </div>
